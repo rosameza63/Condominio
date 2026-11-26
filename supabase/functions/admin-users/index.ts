@@ -49,7 +49,8 @@ Deno.serve(async (request) => {
     const tipoCodigos = Array.isArray(body.tipo_residente_codigos)
       ? [...new Set(body.tipo_residente_codigos.map((code: unknown) => String(code)))]
       : [];
-    const redirectTo = `${origin}/`;
+    const redirectTo = Deno.env.get('PORTAL_INVITE_REDIRECT_URL')
+      || 'https://rosameza63.github.io/Condominio/';
     if (!nombre || !email || !email.includes('@')) throw new Error('Escribe un nombre y un correo válido.');
     if (!['Residente', 'Guardia', 'Administrador'].includes(rol)) throw new Error('El rol seleccionado no es válido.');
     if (rol === 'Residente' && (!inmuebleIds.length || !tipoCodigos.length)) throw new Error('Selecciona uno o más inmuebles y al menos un tipo de residente.');
