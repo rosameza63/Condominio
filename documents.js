@@ -56,21 +56,22 @@
       const rows = visible.map(doc => {
         const count = state.submissions.filter(item => item.documento_id === doc.id).length;
         const searchText = `${doc.titulo} ${doc.descripcion || ''} ${doc.archivo_nombre}`.toLocaleLowerCase('es-CO');
-        return `<tr data-doc-filter-row data-doc-search-text="${esc(searchText)}" data-doc-active="${doc.activo}"><td class="main-cell">${esc(doc.titulo)}<span class="sub-cell">${esc(doc.descripcion || 'Sin descripción')}</span></td><td>${doc.modalidad === 'diligenciar' ? 'Diligenciar y entregar' : 'Solo consulta'}</td><td>${doc.fecha_limite ? esc(formatDate(doc.fecha_limite)) : '—'}</td><td>${doc.modalidad === 'diligenciar' ? `${count} entrega(s)` : '—'}</td><td>${doc.activo ? '<span class="badge">Publicado</span>' : '<span class="badge closed">Archivado</span>'}</td><td><button class="text-link" data-doc-download="${esc(doc.id)}">Ver formato</button>${doc.modalidad === 'diligenciar' ? `<button class="text-link" data-doc-submissions="${esc(doc.id)}">Ver entregas</button>` : ''}<button class="text-link" data-doc-toggle="${esc(doc.id)}" data-doc-next="${doc.activo ? 'false' : 'true'}">${doc.activo ? 'Archivar' : 'Publicar'}</button></td></tr>`;
+        const hasSubmissions = count > 0;
+        return `<tr data-doc-filter-row data-doc-search-text="${esc(searchText)}" data-doc-active="${doc.activo}"><td class="main-cell">${esc(doc.titulo)}<span class="sub-cell">${esc(doc.descripcion || 'Sin descripción')}</span></td><td>${doc.modalidad === 'diligenciar' ? 'Diligenciar y entregar' : 'Solo consulta'}</td><td>${doc.fecha_limite ? esc(formatDate(doc.fecha_limite)) : '—'}</td><td>${doc.modalidad === 'diligenciar' ? `${count} entrega(s)` : '—'}</td><td>${doc.activo ? '<span class="badge">Visible</span>' : '<span class="badge closed">Oculto</span>'}</td><td><button class="text-link" data-doc-download="${esc(doc.id)}">Ver documento</button><button class="text-link" data-doc-edit="${esc(doc.id)}">Editar</button>${doc.modalidad === 'diligenciar' || hasSubmissions ? `<button class="text-link" data-doc-submissions="${esc(doc.id)}">Ver entregas</button>` : ''}<button class="text-link" data-doc-toggle="${esc(doc.id)}" data-doc-next="${doc.activo ? 'false' : 'true'}">${doc.activo ? 'Ocultar a residentes' : 'Mostrar a residentes'}</button></td></tr>`;
       }).join('');
-      const selected = state.documents.find(doc => doc.id === state.selectedDocumentId && doc.modalidad === 'diligenciar');
+      const selected = state.documents.find(doc => doc.id === state.selectedDocumentId);
       const selectedSubmissions = selected ? state.submissions.filter(item => item.documento_id === selected.id).map(item => {
         const user = state.users.find(person => person.id === item.usuario_id);
         return `<tr><td class="main-cell">${esc(user?.nombre_completo || 'Residente')}<span class="sub-cell">${esc(user?.email || '')}</span></td><td>${esc(item.archivo_nombre)}</td><td>${esc(formatDateTime(item.entregado_en))}</td><td><button class="text-link" data-doc-submission-download="${esc(item.id)}">Descargar</button></td></tr>`;
       }).join('') : '';
-      return `${heading}${state.error ? `<p class="auth-error">No se pudieron cargar todos los documentos: ${esc(state.error)}</p>` : ''}<section class="panel"><div class="panel-title"><h3>Formatos publicados</h3><span class="doc-count">${visible.length} documento(s)</span></div><div class="doc-filters"><input class="inline-search" type="search" data-doc-search placeholder="⌕ Buscar documento…" value="${esc(state.search)}"><select class="inline-search" data-doc-status aria-label="Filtrar documentos"><option ${state.status === 'Todos' ? 'selected' : ''}>Todos</option><option ${state.status === 'Activos' ? 'selected' : ''}>Activos</option><option ${state.status === 'Archivados' ? 'selected' : ''}>Archivados</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Uso</th><th>Fecha límite</th><th>Entregas</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${rows}<tr data-doc-no-results hidden><td colspan="6" class="empty">No hay documentos que coincidan con esos filtros.</td></tr></tbody></table></div></section>${selected ? `<section class="panel doc-submissions"><div class="panel-title"><h3>Entregas · ${esc(selected.titulo)}</h3><button class="text-link" data-doc-submissions-close>Cerrar</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Residente</th><th>Archivo</th><th>Fecha de entrega</th><th>Acción</th></tr></thead><tbody>${selectedSubmissions || '<tr><td colspan="4" class="empty">Aún no se han recibido entregas.</td></tr>'}</tbody></table></div></section>` : ''}`;
+      return `${heading}${state.error ? `<p class="auth-error">No se pudieron cargar todos los documentos: ${esc(state.error)}</p>` : ''}<section class="panel"><div class="panel-title"><h3>Documentos</h3><span class="doc-count">${visible.length} documento(s)</span></div><div class="doc-filters"><input class="inline-search" type="search" data-doc-search placeholder="⌕ Buscar documento…" value="${esc(state.search)}"><select class="inline-search" data-doc-status aria-label="Filtrar documentos"><option ${state.status === 'Todos' ? 'selected' : ''}>Todos</option><option value="Activos" ${state.status === 'Activos' ? 'selected' : ''}>Visibles</option><option value="Archivados" ${state.status === 'Archivados' ? 'selected' : ''}>Ocultos</option></select></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Documento</th><th>Uso</th><th>Fecha límite</th><th>Entregas</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>${rows}<tr data-doc-no-results hidden><td colspan="6" class="empty">No hay documentos que coincidan con esos filtros.</td></tr></tbody></table></div></section>${selected ? `<section class="panel doc-submissions"><div class="panel-title"><h3>Entregas · ${esc(selected.titulo)}</h3><button class="text-link" data-doc-submissions-close>Cerrar</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Residente</th><th>Archivo</th><th>Fecha de entrega</th><th>Acción</th></tr></thead><tbody>${selectedSubmissions || '<tr><td colspan="4" class="empty">Aún no se han recibido entregas.</td></tr>'}</tbody></table></div></section>` : ''}`;
     }
     const docs = state.documents.filter(doc => doc.activo).map(doc => {
       const submission = state.submissions.find(item => item.documento_id === doc.id);
       const isForm = doc.modalidad === 'diligenciar';
       const overdue = isForm && doc.fecha_limite && doc.fecha_limite < new Date().toISOString().slice(0, 10);
       const searchText = `${doc.titulo} ${doc.descripcion || ''} ${doc.archivo_nombre}`.toLocaleLowerCase('es-CO');
-      return `<article class="doc-card" data-doc-filter-card data-doc-search-text="${esc(searchText)}" data-doc-delivered="${!!submission}"><div class="doc-icon" aria-hidden="true">${isForm ? '✎' : '▤'}</div><div class="doc-card-body"><div class="doc-card-top"><span class="eyebrow">${isForm ? 'DILIGENCIAR Y ENTREGAR' : 'SOLO CONSULTA'}</span>${isForm ? `<span class="badge ${submission ? '' : overdue ? 'closed' : 'pending'}">${submission ? 'Entregado' : overdue ? 'Vencido' : 'Pendiente'}</span>` : ''}</div><h3>${esc(doc.titulo)}</h3><p>${esc(doc.descripcion || 'Documento compartido por la administración.')}</p><small>Archivo: ${esc(doc.archivo_nombre)}${doc.fecha_limite ? ` · Fecha límite: ${esc(formatDate(doc.fecha_limite))}` : ''}</small><div class="doc-card-actions"><button class="btn-secondary" data-doc-download="${esc(doc.id)}">Descargar formato</button>${isForm && !overdue ? `<form class="doc-submit-form" data-doc-submit-form="${esc(doc.id)}"><label class="doc-file-label">${submission ? 'Elegir versión actualizada' : 'Seleccionar archivo diligenciado'}<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" required></label><button class="btn-primary" type="submit">${submission ? 'Reemplazar entrega' : 'Entregar documento'}</button></form>` : ''}${submission ? `<button class="text-link" data-doc-submission-download="${esc(submission.id)}">Ver mi entrega</button><small class="doc-submitted-date">Entregado ${esc(formatDateTime(submission.entregado_en))}</small>` : ''}</div></div></article>`;
+      return `<article class="doc-card" data-doc-filter-card data-doc-search-text="${esc(searchText)}" data-doc-delivered="${!!submission}"><div class="doc-icon" aria-hidden="true">${isForm ? '✎' : '▤'}</div><div class="doc-card-body"><div class="doc-card-top"><span class="eyebrow">${isForm ? 'DILIGENCIAR Y ENTREGAR' : 'SOLO CONSULTA'}</span>${isForm ? `<span class="badge ${submission ? '' : overdue ? 'closed' : 'pending'}">${submission ? 'Entregado' : overdue ? 'Vencido' : 'Pendiente'}</span>` : ''}</div><h3>${esc(doc.titulo)}</h3><p>${esc(doc.descripcion || 'Documento compartido por la administración.')}</p><small>Archivo: ${esc(doc.archivo_nombre)}${doc.fecha_limite ? ` · Fecha límite: ${esc(formatDate(doc.fecha_limite))}` : ''}</small><div class="doc-card-actions"><button class="btn-secondary" data-doc-download="${esc(doc.id)}">Ver documento</button>${isForm && !overdue ? `<form class="doc-submit-form" data-doc-submit-form="${esc(doc.id)}"><label class="doc-file-label">${submission ? 'Elegir versión actualizada' : 'Seleccionar archivo diligenciado'}<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" required></label><button class="btn-primary" type="submit">${submission ? 'Reemplazar entrega' : 'Entregar documento'}</button></form>` : ''}${submission ? `<button class="text-link" data-doc-submission-download="${esc(submission.id)}">Ver mi entrega</button><small class="doc-submitted-date">Entregado ${esc(formatDateTime(submission.entregado_en))}</small>` : ''}</div></div></article>`;
     }).join('');
     return `${heading}${state.error ? `<p class="auth-error">No se pudieron cargar todos los documentos: ${esc(state.error)}</p>` : ''}<section class="panel"><div class="doc-filters"><input class="inline-search" type="search" data-doc-search placeholder="⌕ Buscar documento…" value="${esc(state.search)}"><select class="inline-search" data-doc-status aria-label="Filtrar por estado"><option ${state.status === 'Todos' ? 'selected' : ''}>Todos</option><option ${state.status === 'Pendientes' ? 'selected' : ''}>Pendientes</option><option ${state.status === 'Entregados' ? 'selected' : ''}>Entregados</option></select></div><div class="doc-list">${docs}<div class="doc-empty" data-doc-no-results ${docs ? 'hidden' : ''}><b>No hay documentos que coincidan</b><p>Prueba con otro filtro o vuelve más tarde.</p></div></div></section>`;
   }
@@ -104,34 +105,49 @@
     const count = document.querySelector('.doc-count'); if (count) count.textContent = `${shown} documento(s)`;
   }
 
-  function openUploadDialog() {
+  function openUploadDialog(doc = null) {
     const dialog = document.getElementById('adminDataDialog');
     if (!dialog) return;
-    dialog.innerHTML = `<div class="dialog-head"><div><span class="eyebrow">BIBLIOTECA DE FORMATOS</span><h2>Cargar documento</h2></div><button class="icon-button" type="button" data-doc-dialog-close aria-label="Cerrar">×</button></div><p class="muted">El archivo será privado y quedará disponible según el uso que elijas. PDF, Word, Excel o imagen; máximo 10 MB.</p><form class="doc-admin-form" data-doc-admin-form><div class="field"><label for="docTitle">Nombre del documento</label><input id="docTitle" name="titulo" maxlength="120" required placeholder="Ej. Actualización de datos del residente"></div><div class="field"><label for="docDescription">Instrucciones para el residente (opcional)</label><textarea id="docDescription" name="descripcion" maxlength="500" placeholder="Indica qué debe hacer"></textarea></div><div class="field"><label for="docMode">¿Cómo lo usará el residente?</label><select id="docMode" name="modalidad"><option value="consulta">Solo consulta</option><option value="diligenciar">Diligenciar y entregar</option></select></div><div class="field"><label for="docDueDate">Fecha límite (opcional)</label><input id="docDueDate" name="fecha_limite" type="date"></div><div class="field"><label for="docFile">Archivo</label><input id="docFile" name="archivo" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" required></div><p class="auth-error" data-doc-form-error hidden></p><div class="form-actions"><button class="btn-secondary" type="button" data-doc-dialog-close>Cancelar</button><button class="btn-primary" type="submit">Publicar documento</button></div></form>`;
+    const editing = !!doc;
+    dialog.innerHTML = `<div class="dialog-head"><div><span class="eyebrow">BIBLIOTECA DE DOCUMENTOS</span><h2>${editing ? 'Editar documento' : 'Cargar documento'}</h2></div><button class="icon-button" type="button" data-doc-dialog-close aria-label="Cerrar">×</button></div><p class="muted">${editing ? 'Actualiza los datos del registro. Si seleccionas un archivo nuevo, reemplazará el actual.' : 'El archivo será privado y quedará disponible según el uso que elijas.'} PDF, Word, Excel o imagen; máximo 10 MB.</p><form class="doc-admin-form" data-doc-admin-form="${esc(doc?.id || '')}"><div class="field"><label for="docTitle">Nombre del documento</label><input id="docTitle" name="titulo" maxlength="120" required placeholder="Ej. Actualización de datos del residente" value="${esc(doc?.titulo || '')}"></div><div class="field"><label for="docDescription">Instrucciones para el residente (opcional)</label><textarea id="docDescription" name="descripcion" maxlength="500" placeholder="Indica qué debe hacer">${esc(doc?.descripcion || '')}</textarea></div><div class="field"><label for="docMode">¿Cómo lo usará el residente?</label><select id="docMode" name="modalidad"><option value="consulta" ${doc?.modalidad === 'consulta' ? 'selected' : ''}>Solo consulta</option><option value="diligenciar" ${doc?.modalidad === 'diligenciar' ? 'selected' : ''}>Diligenciar y entregar</option></select></div><div class="field"><label for="docDueDate">Fecha límite (opcional)</label><input id="docDueDate" name="fecha_limite" type="date" value="${esc(doc?.fecha_limite || '')}"></div><div class="field"><label for="docFile">${editing ? 'Reemplazar archivo (opcional)' : 'Archivo'}</label>${editing ? `<small class="muted">Archivo actual: ${esc(doc.archivo_nombre)}</small>` : ''}<input id="docFile" name="archivo" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" ${editing ? '' : 'required'}></div><p class="auth-error" data-doc-form-error hidden></p><div class="form-actions"><button class="btn-secondary" type="button" data-doc-dialog-close>Cancelar</button><button class="btn-primary" type="submit">${editing ? 'Guardar cambios' : 'Publicar documento'}</button></div></form>`;
     dialog.showModal();
   }
 
-  async function uploadDocument(form) {
+  async function saveDocument(form) {
     const errorBox = form.querySelector('[data-doc-form-error]');
     const button = form.querySelector('[type="submit"]');
-    const file = form.elements.archivo.files[0];
-    const problem = validateFile(file);
-    if (problem) { errorBox.textContent = problem; errorBox.hidden = false; return; }
+    const documentId = form.dataset.docAdminForm;
+    const existing = documentId ? state.documents.find(item => item.id === documentId) : null;
+    const file = form.elements.archivo.files[0] || null;
+    if (documentId && !existing) { errorBox.textContent = 'No se encontró el documento para editar. Actualiza la lista e inténtalo de nuevo.'; errorBox.hidden = false; return; }
+    if (!existing && !file) { errorBox.textContent = 'Selecciona un archivo.'; errorBox.hidden = false; return; }
+    if (file) { const problem = validateFile(file); if (problem) { errorBox.textContent = problem; errorBox.hidden = false; return; } }
     const title = form.elements.titulo.value.trim();
     const mode = form.elements.modalidad.value;
     if (!title || !['consulta', 'diligenciar'].includes(mode)) { errorBox.textContent = 'Completa el nombre y el uso del documento.'; errorBox.hidden = false; return; }
-    button.disabled = true; button.textContent = 'Publicando…'; errorBox.hidden = true;
-    const client = db(), id = crypto.randomUUID(), ext = extension(file.name);
-    const path = `formatos/${id}/${crypto.randomUUID()}.${ext}`;
-    const { error: uploadError } = await client.storage.from(BUCKET).upload(path, file, { contentType: contentType(file), upsert: false });
-    if (uploadError) { errorBox.textContent = `No se pudo cargar el archivo: ${uploadError.message}`; errorBox.hidden = false; button.disabled = false; button.textContent = 'Publicar documento'; return; }
-    const { error: insertError } = await client.from('documentos_residentes').insert({ id, titulo: title, descripcion: form.elements.descripcion.value.trim() || null, modalidad: mode, archivo_nombre: file.name, archivo_ruta: path, fecha_limite: form.elements.fecha_limite.value || null, creado_por: ctx().profile.id });
-    if (insertError) {
-      await client.storage.from(BUCKET).remove([path]);
-      errorBox.textContent = `No se pudo guardar el documento: ${insertError.message}`; errorBox.hidden = false; button.disabled = false; button.textContent = 'Publicar documento'; return;
+    button.disabled = true; button.textContent = existing ? 'Guardando…' : 'Publicando…'; errorBox.hidden = true;
+    const client = db(), id = existing?.id || crypto.randomUUID();
+    let path = existing?.archivo_ruta || '';
+    if (file) {
+      path = `formatos/${id}/${crypto.randomUUID()}.${extension(file.name)}`;
+      const { error: uploadError } = await client.storage.from(BUCKET).upload(path, file, { contentType: contentType(file), upsert: false });
+      if (uploadError) { errorBox.textContent = `No se pudo cargar el archivo: ${uploadError.message}`; errorBox.hidden = false; button.disabled = false; button.textContent = existing ? 'Guardar cambios' : 'Publicar documento'; return; }
+    }
+    const values = { titulo: title, descripcion: form.elements.descripcion.value.trim() || null, modalidad: mode, archivo_nombre: file?.name || existing.archivo_nombre, archivo_ruta: path, fecha_limite: form.elements.fecha_limite.value || null };
+    const result = existing
+      ? await client.from('documentos_residentes').update(values).eq('id', id)
+      : await client.from('documentos_residentes').insert({ id, ...values, creado_por: ctx().profile.id });
+    if (result.error) {
+      if (file) await client.storage.from(BUCKET).remove([path]);
+      errorBox.textContent = `No se pudieron guardar los cambios: ${result.error.message}`; errorBox.hidden = false; button.disabled = false; button.textContent = existing ? 'Guardar cambios' : 'Publicar documento'; return;
+    }
+    let cleanupFailed = false;
+    if (file && existing?.archivo_ruta) {
+      const { error } = await client.storage.from(BUCKET).remove([existing.archivo_ruta]);
+      cleanupFailed = !!error;
     }
     document.getElementById('adminDataDialog').close();
-    window.portalAdminNotify?.('Documento publicado para los residentes.');
+    window.portalAdminNotify?.(cleanupFailed ? 'Cambios guardados; no se pudo retirar el archivo anterior.' : existing ? 'Documento actualizado.' : 'Documento publicado para los residentes.');
     await load(true);
   }
 
@@ -162,6 +178,8 @@
     if (event.target.closest('[data-doc-new]')) { if (ctx().role === 'administrador') openUploadDialog(); return; }
     if (event.target.closest('[data-doc-dialog-close]')) { document.getElementById('adminDataDialog')?.close(); return; }
     if (event.target.closest('[data-doc-reload]')) { state.loaded = false; await load(true); return; }
+    const editButton = event.target.closest('[data-doc-edit]');
+    if (editButton && ctx().role === 'administrador') { const doc = state.documents.find(item => item.id === editButton.dataset.docEdit); if (doc) openUploadDialog(doc); return; }
     const downloadButton = event.target.closest('[data-doc-download]');
     if (downloadButton) { const doc = state.documents.find(item => item.id === downloadButton.dataset.docDownload); if (doc) await download(doc.archivo_ruta); return; }
     const submissionButton = event.target.closest('[data-doc-submission-download]');
@@ -170,7 +188,7 @@
     if (toggleButton && ctx().role === 'administrador') {
       const { error } = await db().from('documentos_residentes').update({ activo: toggleButton.dataset.docNext === 'true' }).eq('id', toggleButton.dataset.docToggle);
       if (error) window.portalAdminNotify?.(`No se pudo actualizar el documento: ${error.message}`);
-      else { window.portalAdminNotify?.(toggleButton.dataset.docNext === 'true' ? 'Documento publicado.' : 'Documento archivado.'); await load(true); }
+      else { window.portalAdminNotify?.(toggleButton.dataset.docNext === 'true' ? 'Documento visible para los residentes.' : 'Documento oculto a los residentes.'); await load(true); }
       return;
     }
     const submissionsButton = event.target.closest('[data-doc-submissions]');
@@ -180,7 +198,7 @@
 
   document.addEventListener('submit', async event => {
     const adminForm = event.target.closest('[data-doc-admin-form]');
-    if (adminForm) { event.preventDefault(); if (ctx().role === 'administrador' && ctx().live) await uploadDocument(adminForm); return; }
+    if (adminForm) { event.preventDefault(); if (ctx().role === 'administrador' && ctx().live) await saveDocument(adminForm); return; }
     const residentForm = event.target.closest('[data-doc-submit-form]');
     if (residentForm) { event.preventDefault(); if (ctx().role === 'residente' && ctx().live) await submitResidentFile(residentForm); }
   });
