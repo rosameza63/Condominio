@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">
   <link rel="apple-touch-icon" href="icon-192.png?v=2">
-  <link rel="stylesheet" href="style.css?v=68">
+  <link rel="stylesheet" href="style.css?v=69">
   <link rel="stylesheet" href="auth.css?v=8">
 </head>
 <body>
@@ -85,9 +85,10 @@
   <script src="directory.js?v=4"></script>
   <script src="loans.js?v=15"></script>
   <script src="incidents.js?v=1"></script>
+  <script src="documents.js?v=1"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer crossorigin="anonymous"></script>
   <script src="visitors.js?v=6"></script>
-  <script src="app.js?v=74"></script>
+  <script src="app.js?v=75"></script>
   <script type="module">
     const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
     const demoMode = isLocal && new URLSearchParams(location.search).get('demo') === '1';
@@ -100,6 +101,6 @@
     }
   </script>
   <script type="module" src="./install-app.js?v=1"></script>
-  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=105'));</script>
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=106'));</script>
 </body>
 </html>

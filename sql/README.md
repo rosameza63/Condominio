@@ -1,6 +1,6 @@
 # Scripts de Supabase · Altos del Parque
 
-Los scripts están preparados para revisión; no se han ejecutado contra tu proyecto de Supabase.
+El estado remoto de los scripts no se verifica desde este archivo. La persona informó que ejecutó `13_documentos_residentes.sql` en el proyecto correcto el 2026-12-03; el estado de los otros scripts debe comprobarse en ese proyecto.
 
 ## Orden sugerido
 
@@ -20,6 +20,7 @@ Los scripts están preparados para revisión; no se han ejecutado contra tu proy
 14. Ejecuta `09_directorio_contactos.sql` después de `02_politicas_rls.sql`. Crea el directorio oficial: administración agrega, edita, desactiva y elimina contactos; los tres roles autenticados consultan los contactos activos.
 15. Ejecuta `10_nombres_alertas_guardia.sql` después de `02_politicas_rls.sql`. Permite a vigilancia resolver el nombre del residente de alertas históricas sin dar acceso directo a los perfiles.
 16. Ejecuta `11_novedades_porteria.sql` después de `02_politicas_rls.sql`. Habilita la bitácora compartida: vigilancia reporta y administración consulta y actualiza el seguimiento.
+17. Revisa y ejecuta `13_documentos_residentes.sql` después de `01_schema_adiciones.sql` y `02_politicas_rls.sql`. Crea una biblioteca privada: administración publica formatos de consulta o diligenciamiento, residentes descargan los publicados y entregan archivos solo cuando el formato lo requiere. El script crea el bucket privado de Storage y sus políticas RLS. Confirma el proyecto Supabase correcto antes de aplicarlo.
 
 ## Decisiones que deben confirmarse
 
@@ -45,5 +46,6 @@ Los scripts están preparados para revisión; no se han ejecutado contra tu proy
 - PQRS: para guardar el asunto, inmueble asociado, respuesta administrativa y fecha de actualización, ejecuta `07_gestion_pqrs.sql` en Supabase SQL Editor.
 - Préstamos: el residente solicita un elemento o zona en un horario activo; el inmueble se completa desde sus asociaciones. Administración puede asignar fecha y horario, validar que el intervalo esté disponible y aprobar. Portería puede atender la reserva y marcarla `Finalizado`.
 - Parqueaderos, mascotas y vacunas: ejecuta `12_parqueaderos_y_mascotas.sql` después de `01_schema_adiciones.sql` y `02_politicas_rls.sql`. Administración puede asociar varios registros a cada propietario e inmueble y guardar aplicaciones y próximas dosis por mascota; residentes consultan los de su inmueble y portería consulta el directorio operativo.
+- Documentos para residentes: `documentos_residentes` guarda formatos, `documentos_diligenciados` registra las entregas y el bucket privado `documentos-residentes` conserva los archivos. Administración publica o archiva formatos y consulta las entregas. Residentes ven solo formatos activos y sus propios archivos; solo pueden subir respuestas para formatos marcados “Diligenciar y entregar”.
 
 El esquema actual se conserva. `usuarios.inmueble_id`, `vehiculos.tipo_vehiculo` y `pqrs.tipo_pqr` no se eliminan; las columnas nuevas quedan listas para una migración gradual.
