@@ -151,6 +151,6 @@
   window.portalCorrespondencePage = page;
   window.portalCorrespondenceBind = bind;
   window.portalCorrespondenceConnect = connect;
-  window.portalCorrespondenceLoad = () => load(true);
+  window.portalCorrespondenceLoad = () => load();
   window.portalCorrespondenceOpenNew = () => { state.newOpen = true; window.portalAdminGo?.('correspondencia'); refresh(); };
 })();

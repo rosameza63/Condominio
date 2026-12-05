@@ -1,4 +1,4 @@
-const CACHE = 'nexo-palo-alto-v120';
+const CACHE = 'nexo-palo-alto-v121';
 const QR_LIBRARY = 'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';
 const FILES = [
   './',
