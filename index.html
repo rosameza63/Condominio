@@ -72,7 +72,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <dialog id="roleDialog"><form method="dialog"><div class="dialog-head"><div><span class="eyebrow">VISTA DE DEMOSTRACIÓN</span><h2>Elige un perfil</h2></div><button class="icon-button" value="cancel" aria-label="Cerrar">×</button></div><p class="muted">Cambia de rol para explorar el portal desde cada perspectiva.</p><div class="role-options"><button type="button" data-role="residente"><span>⌂</span><span><b>Residente</b><small>Servicios y vida en comunidad</small></span><span>›</span></button><button type="button" data-role="administrador"><span>▤</span><span><b>Administrador</b><small>Gestión del conjunto</small></span><span>›</span></button><button type="button" data-role="vigilante"><span>◉</span><span><b>Vigilante</b><small>Control de acceso y novedades</small></span><span>›</span></button></div></form></dialog>
   <dialog id="formDialog"><form id="actionForm" method="dialog"><div class="dialog-head"><div><span class="eyebrow" id="formEyebrow">PORTAL RESIDENCIAL</span><h2 id="formTitle">Nueva solicitud</h2></div><button class="icon-button" value="cancel" formnovalidate aria-label="Cerrar">×</button></div><div id="formFields"></div><div class="form-actions"><button class="btn-secondary" value="cancel" formnovalidate>Cancelar</button><button class="btn-primary" id="submitAction" value="default">Guardar</button></div></form></dialog>
-  <dialog id="notificationDialog"><div class="dialog-head"><div><span class="eyebrow">BANDEJA DE ENTRADA</span><h2>Notificaciones</h2></div><button class="icon-button" id="closeNotifications" aria-label="Cerrar">×</button></div><div id="notificationItems" class="notification-list"></div></dialog>
+  <dialog id="notificationDialog"><div class="dialog-head"><div><span class="eyebrow">BANDEJA DE ENTRADA</span><h2>Notificaciones</h2></div><button class="icon-button" id="closeNotifications" aria-label="Cerrar">×</button></div><button class="btn-secondary notification-alert-toggle" id="notificationAlertsToggle" type="button">Activar sonido y avisos del navegador</button><p class="muted notification-help">Activa los avisos del navegador para verlos cuando la app quede en segundo plano. Para recibirlos con la app cerrada se requiere configurar notificaciones push.</p><div id="notificationItems" class="notification-list"></div></dialog>
   <dialog id="adminDataDialog"></dialog>
   <dialog id="directoryDialog"></dialog>
   <dialog id="installHelpDialog" aria-labelledby="installHelpTitle"><div class="dialog-head"><div><span class="eyebrow">ACCESO RÁPIDO</span><h2 id="installHelpTitle">Añadir Nexo al celular</h2></div><button class="icon-button" data-close-install-help type="button" aria-label="Cerrar">×</button></div><p class="muted" id="installHelpText"></p><div class="form-actions"><button class="btn-primary" data-close-install-help type="button">Entendido</button></div></dialog>
@@ -88,7 +88,8 @@
   <script src="documents.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer crossorigin="anonymous"></script>
   <script src="visitors.js?v=6"></script>
-  <script src="app.js?v=75"></script>
+  <script src="correspondence.js?v=1"></script>
+  <script src="app.js?v=77"></script>
   <script type="module">
     const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
     const demoMode = isLocal && new URLSearchParams(location.search).get('demo') === '1';
@@ -101,6 +102,6 @@
     }
   </script>
   <script type="module" src="./install-app.js?v=1"></script>
-  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=107'));</script>
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=109'));</script>
 </body>
 </html>
