@@ -24,6 +24,7 @@ El estado remoto de los scripts no se verifica desde este archivo. La persona in
 18. `14_correspondencia_porteria.sql` requiere `01_schema_adiciones.sql` y `02_politicas_rls.sql`. Crea el historial de correspondencia, tipos configurables, avisos y funciones seguras para consultar residentes por inmueble. La persona informó que ya lo ejecutó el 2026-12-05.
 19. `15_avisos_interacciones_roles.sql` requiere `01`, `02`, `06`, `07`, `11` y `13`. Añade avisos persistentes para solicitudes, novedades, autorizaciones de visitantes, comunicados, documentos, préstamos y cambios de asambleas/votaciones. La persona informó que ya lo ejecutó el 2026-12-05.
 20. `16_gestion_publicacion_comunicados.sql` requiere `02_politicas_rls.sql` y `15_avisos_interacciones_roles.sql`. Agrega el estado activo a comunicados; administración puede activar, desactivar o eliminar, y solo los activos se muestran a residentes. Al reactivar uno, se avisa a residentes. Verifica el proyecto Supabase de Condominio antes de ejecutarlo.
+21. `17_limpiar_avisos_comunicados.sql` requiere el script 16. Vincula cada aviso con su comunicado, elimina los avisos de publicaciones desactivadas/eliminadas y conserva alertas para publicaciones activas. La persona confirmó que ejecutó el script 16 el 2026-12-10; ejecuta el 17 en el mismo proyecto Supabase de Condominio.
 
 ## Decisiones que deben confirmarse
 
@@ -53,5 +54,6 @@ El estado remoto de los scripts no se verifica desde este archivo. La persona in
 - Correspondencia de portería: `correspondencia_porteria` conserva el registro histórico y `correspondencia_porteria_tipos` permite a administración agregar, renombrar, activar y desactivar tipos. Residentes consultan solo sus registros; portería registra y actualiza las entregas; la base crea avisos dentro de la app al recibir y entregar.
 - Avisos entre roles: `15_avisos_interacciones_roles.sql` crea avisos internos para solicitudes y respuestas, novedades y seguimiento, autorizaciones de visitantes, comunicados, documentos/entregas, préstamos y cambios de asambleas/votaciones. La llegada de visitantes y las alertas de emergencia ya tienen avisos en los scripts 08 y 04.
 - Comunicados: `16_gestion_publicacion_comunicados.sql` agrega controles de activación/desactivación y eliminación definitiva; administración ve todos los registros y los residentes solo los activos.
+- Avisos de comunicados: `17_limpiar_avisos_comunicados.sql` relaciona las notificaciones con su publicación y las elimina al desactivarla o borrarla.
 
 El esquema actual se conserva. `usuarios.inmueble_id`, `vehiculos.tipo_vehiculo` y `pqrs.tipo_pqr` no se eliminan; las columnas nuevas quedan listas para una migración gradual.
