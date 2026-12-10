@@ -1,5 +1,5 @@
 (() => {
-  const state = { rows: [], loading: false, loaded: false, error: '', channel: null, schemaReady: true };
+  const state = { rows: [], loading: false, loaded: false, error: '', channel: null, schemaReady: true, search: '', statusFilter: 'Todos' };
   const ctx = () => window.portalAdminContext?.() || { live: false, role: '', profile: null };
   const db = () => window.portalSupabase;
   const refresh = () => window.portalAdminRender?.();
@@ -27,14 +27,17 @@
     if (!live) return null;
     if (state.loading) return `${window.portalAdminHead('VIDA EN COMUNIDAD', 'Comunicados', 'Información publicada para Condominio Palo Alto.')}<section class="panel"><p class="muted">Cargando comunicados…</p></section>`;
     const actions = isAdmin ? '<button class="btn-primary" data-action="notice">＋ Nuevo comunicado</button>' : '';
-    const cards = state.rows.map(item => {
+    const rows = state.rows.map(item => {
       const active = item.activo !== false;
-      const controls = isAdmin && state.schemaReady ? `<div class="notice-admin-actions"><span class="notice-status ${active ? 'is-active' : 'is-inactive'}">${active ? 'Publicado' : 'Desactivado'}</span><button class="btn-secondary" type="button" data-notice-toggle="${esc(item.id)}" data-active="${active}">${active ? 'Desactivar publicación' : 'Activar publicación'}</button><button class="btn-danger" type="button" data-notice-delete="${esc(item.id)}">Eliminar</button></div>` : '';
-      return `<article class="panel"><div class="announcement" style="border:0"><span class="ann-icon">▱</span><div><h4>${esc(item.titulo)}</h4><p>${esc(item.contenido)}</p><p style="margin-top:12px">${item.fecha_envio ? esc(new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.fecha_envio))) : ''}</p>${controls}</div></div></article>`;
+      const date = item.fecha_envio ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(item.fecha_envio)) : '';
+      const controls = isAdmin && state.schemaReady ? `<div class="notice-row-actions"><span class="notice-status ${active ? 'is-active' : 'is-inactive'}">${active ? 'Activo' : 'Desactivado'}</span><button class="btn-secondary" type="button" data-notice-set="active" data-notice-id="${esc(item.id)}" ${active ? 'disabled' : ''}>Activar</button><button class="btn-secondary" type="button" data-notice-set="inactive" data-notice-id="${esc(item.id)}" ${active ? '' : 'disabled'}>Desactivar</button><button class="btn-danger" type="button" data-notice-delete="${esc(item.id)}">Eliminar</button></div>` : '';
+      const searchable = `${item.titulo} ${item.contenido}`.toLocaleLowerCase();
+      return `<article class="notice-row" data-active="${active}" data-search="${esc(searchable)}"><div class="notice-row-main"><div class="notice-row-title"><span class="ann-icon">▱</span><h3>${esc(item.titulo)}</h3></div><p>${esc(item.contenido)}</p><small>${esc(date)}</small></div>${controls}</article>`;
     }).join('');
     const setupMessage = isAdmin && !state.schemaReady ? '<p class="notice-setup-message">Para activar, desactivar o eliminar comunicados, primero ejecuta el script SQL 16 en el proyecto Supabase de Condominio.</p>' : '';
     const empty = isAdmin ? 'Aún no hay comunicados.' : 'No hay comunicados publicados.';
-    return `${window.portalAdminHead('VIDA EN COMUNIDAD', 'Comunicados', 'Información publicada para Condominio Palo Alto.', actions)}${state.error ? `<p class="auth-error">No se pudieron cargar los comunicados: ${esc(state.error)}</p>` : ''}${setupMessage}<div class="lower-grid">${cards || `<section class="panel"><p class="empty">${empty}</p></section>`}</div>`;
+    const filters = state.rows.length ? `<div class="notice-filters"><input id="noticeSearch" type="search" value="${esc(state.search)}" placeholder="Buscar por título o contenido…" aria-label="Buscar comunicados">${isAdmin ? `<select id="noticeStatusFilter" aria-label="Filtrar comunicados por estado"><option ${state.statusFilter === 'Todos' ? 'selected' : ''}>Todos</option><option ${state.statusFilter === 'Activos' ? 'selected' : ''}>Activos</option><option ${state.statusFilter === 'Desactivados' ? 'selected' : ''}>Desactivados</option></select>` : ''}</div>` : '';
+    return `${window.portalAdminHead('VIDA EN COMUNIDAD', 'Comunicados', 'Información publicada para Condominio Palo Alto.', actions)}${state.error ? `<p class="auth-error">No se pudieron cargar los comunicados: ${esc(state.error)}</p>` : ''}${setupMessage}${filters}<section class="panel notice-list">${rows || `<p class="empty">${empty}</p>`}<p class="empty notice-no-results" hidden>No hay comunicados que coincidan con la búsqueda o el filtro.</p></section>`;
   }
 
   async function connect() {
@@ -67,9 +70,26 @@
     state.loaded = false; await load(); window.portalAdminNotify?.('Comunicado eliminado.');
   }
 
+  function filterRows() {
+    const term = state.search.trim().toLocaleLowerCase(), filter = ctx().role === 'administrador' ? state.statusFilter : 'Todos';
+    let visible = 0;
+    document.querySelectorAll('.notice-row').forEach(row => {
+      const active = row.dataset.active === 'true';
+      const matches = row.dataset.search.includes(term) && (filter === 'Todos' || (filter === 'Activos' ? active : !active));
+      row.hidden = !matches;
+      if (matches) visible++;
+    });
+    const empty = document.querySelector('.notice-no-results');
+    if (empty) empty.hidden = visible > 0;
+  }
+
   function bind() {
-    document.querySelectorAll('[data-notice-toggle]').forEach(button => button.onclick = () => setActive(button.dataset.noticeToggle, button.dataset.active !== 'true'));
+    const search = document.querySelector('#noticeSearch'), statusFilter = document.querySelector('#noticeStatusFilter');
+    if (search) search.oninput = () => { state.search = search.value; filterRows(); };
+    if (statusFilter) statusFilter.onchange = () => { state.statusFilter = statusFilter.value; filterRows(); };
+    document.querySelectorAll('[data-notice-set]').forEach(button => button.onclick = () => setActive(button.dataset.noticeId, button.dataset.noticeSet === 'active'));
     document.querySelectorAll('[data-notice-delete]').forEach(button => button.onclick = () => remove(button.dataset.noticeDelete));
+    filterRows();
   }
 
   window.portalNoticesPage = page;
