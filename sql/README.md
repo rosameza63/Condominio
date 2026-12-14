@@ -25,7 +25,7 @@ El estado remoto de los scripts no se verifica desde este archivo. La persona in
 19. `15_avisos_interacciones_roles.sql` requiere `01`, `02`, `06`, `07`, `11` y `13`. Añade avisos persistentes para solicitudes, novedades, autorizaciones de visitantes, comunicados, documentos, préstamos y cambios de asambleas/votaciones. La persona informó que ya lo ejecutó el 2026-12-05.
 20. `16_gestion_publicacion_comunicados.sql` requiere `02_politicas_rls.sql` y `15_avisos_interacciones_roles.sql`. Agrega el estado activo a comunicados; administración puede activar, desactivar o eliminar, y solo los activos se muestran a residentes. Al reactivar uno, se avisa a residentes. Verifica el proyecto Supabase de Condominio antes de ejecutarlo.
 21. `17_limpiar_avisos_comunicados.sql` requiere el script 16. Vincula cada aviso con su comunicado, elimina los avisos de publicaciones desactivadas/eliminadas y conserva alertas para publicaciones activas. La persona confirmó que ejecutó el script 16 el 2026-12-10; ejecuta el 17 en el mismo proyecto Supabase de Condominio.
-22. `18_tipos_residente_arrendatario.sql` agrega `Arrendatario` y cambia la etiqueta anterior `Habitante` por `Residente autorizado`, conservando las relaciones existentes. Solo el tipo `Propietario` sigue habilitando voto en asambleas. Ejecútalo en el proyecto Supabase de Condominio para actualizar el catálogo activo.
+22. `18_tipos_residente_arrendatario.sql` cambia la etiqueta `Habitante` por `Arrendatario`, conserva el código interno y las relaciones existentes, y amplía el check de `usuarios.tipo_residente` para aceptar ambos valores históricos y el nuevo. Los roles de acceso no cambian y solo `Propietario` habilita voto en asambleas. Ejecútalo en el proyecto Supabase de Condominio para actualizar el catálogo.
 
 ## Decisiones que deben confirmarse
 
@@ -56,6 +56,6 @@ El estado remoto de los scripts no se verifica desde este archivo. La persona in
 - Avisos entre roles: `15_avisos_interacciones_roles.sql` crea avisos internos para solicitudes y respuestas, novedades y seguimiento, autorizaciones de visitantes, comunicados, documentos/entregas, préstamos y cambios de asambleas/votaciones. La llegada de visitantes y las alertas de emergencia ya tienen avisos en los scripts 08 y 04.
 - Comunicados: `16_gestion_publicacion_comunicados.sql` agrega controles de activación/desactivación y eliminación definitiva; administración ve todos los registros y los residentes solo los activos.
 - Avisos de comunicados: `17_limpiar_avisos_comunicados.sql` relaciona las notificaciones con su publicación y las elimina al desactivarla o borrarla.
-- Tipos de residente: el catálogo distingue `Propietario`, `Arrendatario` y `Residente autorizado`; las asociaciones antiguas `habitante` conservan su código y cambian solo de nombre visible.
+- Tipos de residente: el catálogo distingue `Propietario` y `Arrendatario`; las asociaciones antiguas conservan el código `habitante` y cambian su etiqueta visible. Solo el tipo Propietario habilita el voto en asambleas.
 
 El esquema actual se conserva. `usuarios.inmueble_id`, `vehiculos.tipo_vehiculo` y `pqrs.tipo_pqr` no se eliminan; las columnas nuevas quedan listas para una migración gradual.
