@@ -3,7 +3,8 @@
 
 insert into public.tipos_residente (codigo, nombre) values
   ('propietario', 'Propietario'),
-  ('habitante', 'Habitante')
+  ('arrendatario', 'Arrendatario'),
+  ('habitante', 'Residente autorizado')
 on conflict (codigo) do nothing;
 
 insert into public.tipos_vehiculo (codigo, nombre) values
