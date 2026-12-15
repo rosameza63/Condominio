@@ -1,5 +1,10 @@
 #notificationDialog {
+  position: fixed !important;
+  inset: 50% auto auto 50% !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -10,10 +15,6 @@
 
 @media (max-width: 760px) {
   #notificationDialog {
-    position: fixed;
-    inset: 50% auto auto 50%;
-    transform: translate(-50%, -50%);
-    margin: 0;
     width: calc(100vw - 30px);
     max-height: calc(100vh - 28px);
     max-height: calc(100dvh - 28px);
