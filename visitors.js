@@ -1,5 +1,5 @@
 (() => {
-  const state = { rows: [], homes: [], loaded: false, loading: false, channel: null, stream: null, scanTimer: null, error: '', accessRows: [], accessError: '' };
+  const state = { rows: [], homes: [], loaded: false, loading: false, channel: null, stream: null, scanTimer: null, error: '', accessRows: [], accessError: '', movements: [], movementsError: '' };
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const context = () => window.portalAdminContext?.() || { live: false, role: '', profile: null };
@@ -7,7 +7,10 @@
   const notify = message => window.portalAdminNotify?.(message);
   const refresh = () => window.portalAdminRender?.();
   const formatDate = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
-  const statusLabel = row => row.estado === 'Pendiente' ? 'Esperado' : row.estado;
+  const statusLabel = row => row.revocada_en ? (row.estado === 'Ingresó' ? 'Revocada · aún dentro' : 'Revocada') : row.estado !== 'Ingresó' && row.vence_qr_en && new Date(row.vence_qr_en) <= new Date() ? 'Vencida' : row.tipo_autorizacion === 'Recurrente' && row.estado === 'Salió' ? 'Activa · fuera' : row.estado === 'Pendiente' ? 'Esperado' : row.estado;
+  const canShowQr = row => !!row.codigo_qr_token && !row.revocada_en && (row.estado === 'Pendiente' || row.tipo_autorizacion === 'Recurrente') && (!row.vence_qr_en || new Date(row.vence_qr_en) > new Date());
+  const historyFor = id => state.movements.filter(item => item.visita_id === id);
+  const historyCell = row => { const items = historyFor(row.id); return `<details class="visitor-history"><summary>Historial (${items.length})</summary>${items.length ? `<ol>${items.map(item => `<li>${esc(item.accion)} · ${esc(formatDate(item.fecha_hora))}</li>`).join('')}</ol>` : '<small>Sin movimientos registrados aún.</small>'}</details>`; };
   const filterControls = () => `<div class="access-filters"><input class="inline-search" type="search" data-visitor-search placeholder="⌕ Buscar nombre o cédula…"><select class="inline-search" data-visitor-status aria-label="Filtrar por estado"><option value="Todos">Todos los estados</option><option value="Pendiente">Esperado</option><option value="Ingresó">Ingresó</option><option value="Salió">Salió</option></select><select class="inline-search" data-visitor-home aria-label="Filtrar por inmueble"><option value="Todos">Todos los inmuebles</option>${state.homes.map(home => `<option value="${esc(home.identificador)}">${esc(home.identificador)}</option>`).join('')}</select>${context().role === 'vigilante' ? '<input class="inline-search" type="date" data-visitor-date aria-label="Filtrar por fecha de ingreso">' : ''}</div>`;
   function applyFilters() {
     const search = $('[data-visitor-search]'), status = $('[data-visitor-status]'), home = $('[data-visitor-home]'), date = $('[data-visitor-date]');
@@ -46,7 +49,7 @@
     state.loading = true;
     state.error = '';
     const result = await db().from('registro_visitas')
-      .select('id,inmueble_id,nombre_visitante,cedula_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente')
+      .select('id,inmueble_id,nombre_visitante,cedula_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente,tipo_autorizacion,revocada_en')
       .order('fecha_hora_ingreso', { ascending: false });
     if (result.error) {
       state.error = result.error.message;
@@ -71,6 +74,12 @@
     state.homes = homesResult.data || [];
     const homeById = Object.fromEntries(state.homes.map(home => [home.id, home.identificador]));
     state.rows = state.rows.map(row => ({ ...row, inmueble: homeById[row.inmueble_id] || 'Inmueble asociado' }));
+    const visitIds = state.rows.map(row => row.id);
+    if (visitIds.length) {
+      const history = await db().from('registro_visitas_movimientos').select('visita_id,accion,fecha_hora').in('visita_id', visitIds).order('fecha_hora', { ascending: false });
+      state.movementsError = history.error?.message || '';
+      state.movements = history.data || [];
+    } else { state.movements = []; state.movementsError = ''; }
     await loadUnplanned(homeById);
     state.loading = false;
     state.loaded = true;
@@ -187,15 +196,15 @@
     if (state.loading) return '<section class="panel">Cargando visitantes…</section>';
     if (state.error) return `<section class="panel"><p class="auth-error">No se pudieron cargar los visitantes: ${esc(state.error)}</p><button class="text-link" data-visitors-reload>Intentar de nuevo</button></section>`;
     if (role === 'residente') {
-      const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : 'Pendiente de llegada')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${row.codigo_qr_token && row.estado === 'Pendiente' ? `<button class="text-link" data-show-visitor-qr="${esc(row.id)}">Ver / compartir QR</button>` : '—'}</td></tr>`).join('');
-      const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="5" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
-      const listing = table(['Visitante','Inmueble','Llegada','Estado','QR'], content);
+      const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')} · ${row.tipo_autorizacion === 'Recurrente' ? 'Recurrente' : 'Única'}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : 'Pendiente de llegada')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${canShowQr(row) ? `<button class="text-link" data-show-visitor-qr="${esc(row.id)}">${row.tipo_autorizacion === 'Recurrente' ? 'Ver / gestionar QR' : 'Ver / compartir QR'}</button>` : '—'}</td><td>${historyCell(row)}</td></tr>`).join('');
+      const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="6" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
+      const listing = table(['Visitante','Inmueble','Último movimiento','Estado','QR / gestión','Historial'], content);
       return `${window.portalAdminHead('CONTROL DE ACCESO', 'Mis visitantes', 'Autoriza una visita y comparte el QR para el ingreso y la salida.', '<button class="btn-primary" data-action="visitor">＋ Autorizar visitante</button>')}${unplannedPanel(role)}<section class="panel"><div class="panel-title"><h3>Autorizaciones</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}${listing}</section>`;
     }
     if (role === 'vigilante') {
-      const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : '—')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${row.estado === 'Pendiente' || row.estado === 'Ingresó' ? `<button class="text-link" data-visitor-move="${esc(row.id)}">Registrar ${row.estado === 'Pendiente' ? 'entrada' : 'salida'}</button>` : '—'}</td><td>${row.estado === 'Ingresó' && row.telefono_residente ? `<button class="text-link" data-visitor-whatsapp="${esc(row.id)}">Avisar por WhatsApp</button>` : '—'}</td></tr>`).join('');
-      const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="6" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
-      const listing = table(['Visitante','Inmueble','Ingreso','Estado','Movimiento','Aviso'], content);
+      const rows = state.rows.map(row => { const canEnter = !row.revocada_en && (!row.vence_qr_en || new Date(row.vence_qr_en) > new Date()) && (row.estado === 'Pendiente' || (row.tipo_autorizacion === 'Recurrente' && row.estado === 'Salió')); const action = row.estado === 'Ingresó' ? `<button class="text-link" data-visitor-move="${esc(row.id)}">Registrar salida</button>` : canEnter ? `<button class="text-link" data-visitor-move="${esc(row.id)}">Registrar entrada</button>` : '—'; return `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')} · ${row.tipo_autorizacion === 'Recurrente' ? 'Recurrente' : 'Única'}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : '—')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${action}</td><td>${historyCell(row)}</td><td>${row.estado === 'Ingresó' && row.telefono_residente ? `<button class="text-link" data-visitor-whatsapp="${esc(row.id)}">Avisar por WhatsApp</button>` : '—'}</td></tr>`; }).join('');
+      const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="7" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
+      const listing = table(['Visitante','Inmueble','Última entrada','Estado','Movimiento','Historial','Aviso'], content);
       return `${window.portalAdminHead('CONTROL DE ACCESO', 'Visitantes', 'Escanea el QR para registrar entrada o salida. Si no se puede leer, busca la autorización por nombre o cédula.', '<button class="btn-primary" data-start-visitor-scan>▦ Escanear QR</button>')}${unplannedPanel(role)}<section class="panel visitor-scan-panel"><div class="panel-title"><h3>Registrar ingreso o salida</h3></div><div class="visitor-scan-tools"><button class="btn-secondary" data-start-visitor-scan>Usar cámara</button></div><div class="visitor-scan-camera" id="visitorScanCamera" hidden><video id="visitorQrVideo" playsinline muted></video><p class="muted" id="visitorScanMessage">Enfoca el QR del visitante.</p><button class="text-link" data-stop-visitor-scan>Cancelar cámara</button></div></section><section class="panel"><div class="panel-title"><h3>Visitas autorizadas</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}<p class="muted">Alternativa si el QR falla: busca al visitante por nombre o cédula y registra su movimiento desde la fila. Solo aparecen autorizaciones registradas.</p>${listing}</section>`;
     }
     const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}</td><td>${esc(row.inmueble)}</td><td>${esc(formatDate(row.fecha_hora_ingreso))}</td><td>${esc(statusLabel(row))}</td></tr>`).join('');
@@ -213,10 +222,15 @@
     if (!state.loaded) await load();
     const homes = state.homes.length ? state.homes : [];
     const target = $('#formFields');
-    target.innerHTML = `<p class="auth-error" id="actionFormError" role="alert" ${state.error || !homes.length ? '' : 'hidden'}>${esc(state.error || (!homes.length ? 'No hay un inmueble asociado a tu perfil. Contacta a administración.' : ''))}</p><div class="field"><label for="field_name">Nombre del visitante</label><input id="field_name" required maxlength="120" placeholder="Nombre completo"></div><div class="field"><label for="field_cedula">Cédula del visitante</label><input id="field_cedula" required maxlength="40" placeholder="Número de identificación"></div><div class="field"><label for="field_inmueble_id">Inmueble de destino</label><select id="field_inmueble_id" required>${homes.map(home => `<option value="${esc(home.id)}">${esc(home.identificador)}</option>`).join('') || '<option value="">No hay inmuebles asociados</option>'}</select></div><div class="field"><label for="field_expiry">QR válido hasta</label><input id="field_expiry" type="datetime-local" required></div>`;
+    target.innerHTML = `<p class="auth-error" id="actionFormError" role="alert" ${state.error || !homes.length ? '' : 'hidden'}>${esc(state.error || (!homes.length ? 'No hay un inmueble asociado a tu perfil. Contacta a administración.' : ''))}</p><div class="field"><label for="field_name">Nombre del visitante</label><input id="field_name" required maxlength="120" placeholder="Nombre completo"></div><div class="field"><label for="field_cedula">Cédula del visitante</label><input id="field_cedula" required maxlength="40" placeholder="Número de identificación"></div><div class="field"><label for="field_inmueble_id">Inmueble de destino</label><select id="field_inmueble_id" required>${homes.map(home => `<option value="${esc(home.id)}">${esc(home.identificador)}</option>`).join('') || '<option value="">No hay inmuebles asociados</option>'}</select></div><div class="field"><label for="field_tipo_autorizacion">Tipo de autorización</label><select id="field_tipo_autorizacion"><option value="Unica">Visita única</option><option value="Recurrente">Recurrente</option></select><small class="muted">La recurrente permite varias entradas y salidas con el mismo QR hasta que venza o la revoques.</small></div><div class="field"><label for="field_expiry">QR válido hasta</label><input id="field_expiry" type="datetime-local" required></div>`;
     const expiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
     expiry.setMinutes(expiry.getMinutes() - expiry.getTimezoneOffset());
     $('#field_expiry').value = expiry.toISOString().slice(0, 16);
+    $('#field_tipo_autorizacion').addEventListener('change', event => {
+      const next = new Date(); next.setDate(next.getDate() + (event.target.value === 'Recurrente' ? 30 : 1));
+      next.setMinutes(next.getMinutes() - next.getTimezoneOffset());
+      $('#field_expiry').value = next.toISOString().slice(0, 16);
+    });
     $('#formTitle').textContent = 'Autorizar visitante';
     $('#formEyebrow').textContent = 'COMPARTE EL QR CON TU VISITANTE';
     $('#submitAction').textContent = 'Generar QR';
@@ -235,12 +249,13 @@
     const idNumber = $('#field_cedula')?.value.trim();
     const homeId = $('#field_inmueble_id')?.value;
     const expires = $('#field_expiry')?.value;
+    const tipoAutorizacion = $('#field_tipo_autorizacion')?.value || 'Unica';
     if (!name || !idNumber || !homeId || !expires) { showError('Completa el nombre, la cédula, el inmueble y la vigencia del QR.'); return; }
     if (new Date(expires) <= new Date()) { showError('La vigencia del QR debe ser una fecha futura.'); return; }
     const token = randomToken();
     const residentPhone = context().profile.telefono || null;
-    const payload = { inmueble_id: homeId, nombre_visitante: name, cedula_visitante: idNumber, codigo_qr_token: token, estado: 'Pendiente', autorizado_por: context().profile.id, vence_qr_en: new Date(expires).toISOString(), telefono_residente: residentPhone };
-    const result = await db().from('registro_visitas').insert(payload).select('id,inmueble_id,nombre_visitante,cedula_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente').single();
+    const payload = { inmueble_id: homeId, nombre_visitante: name, cedula_visitante: idNumber, codigo_qr_token: token, estado: 'Pendiente', autorizado_por: context().profile.id, vence_qr_en: new Date(expires).toISOString(), telefono_residente: residentPhone, tipo_autorizacion: tipoAutorizacion };
+    const result = await db().from('registro_visitas').insert(payload).select('id,inmueble_id,nombre_visitante,cedula_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente,tipo_autorizacion,revocada_en').single();
     if (result.error) { showError(`No se pudo crear la autorización: ${result.error.message}`); return; }
     const home = state.homes.find(item => item.id === homeId);
     state.rows.unshift({ ...result.data, inmueble: home?.identificador || 'Inmueble asociado' });
@@ -259,7 +274,10 @@
       dialog.id = 'visitorQrDialog';
       document.body.append(dialog);
     }
-    dialog.innerHTML = `<div class="dialog-head"><div><span class="eyebrow">PRESENTAR EN PORTERÍA</span><h2>QR de ${esc(row.nombre_visitante)}</h2></div><button class="icon-button" data-close-visitor-qr aria-label="Cerrar">×</button></div><p class="muted">${esc(row.inmueble)} · Válido hasta ${esc(formatDate(row.vence_qr_en))}. El mismo QR sirve para registrar la entrada y la salida.</p><div class="visitor-qr-code" id="visitorQrCanvas"></div><div class="form-actions"><button class="btn-secondary" data-download-visitor-qr>Descargar QR</button><button class="btn-primary" data-share-visitor-qr>Compartir QR</button></div>`;
+    const recurrent = row.tipo_autorizacion === 'Recurrente';
+    const qrInstructions = recurrent ? 'El mismo QR sirve para registrar varias entradas y salidas hasta la fecha de vencimiento.' : 'Este QR permite registrar una entrada y una salida.';
+    const management = recurrent && !row.revocada_en ? `<section class="visitor-qr-manage"><label for="visitorExpiryUpdate">Extender vigencia hasta</label><div><input id="visitorExpiryUpdate" type="datetime-local" value="${esc(localDateTime(row.vence_qr_en))}"><button class="btn-secondary" type="button" data-extend-visitor>Guardar nueva fecha</button></div><button class="text-link danger-link" type="button" data-revoke-visitor>Revocar autorización</button></section>` : '';
+    dialog.innerHTML = `<div class="dialog-head"><div><span class="eyebrow">PRESENTAR EN PORTERÍA · ${recurrent ? 'RECURRENTE' : 'VISITA ÚNICA'}</span><h2>QR de ${esc(row.nombre_visitante)}</h2></div><button class="icon-button" data-close-visitor-qr aria-label="Cerrar">×</button></div><p class="muted">${esc(row.inmueble)} · Válido hasta ${esc(formatDate(row.vence_qr_en))}. ${qrInstructions}</p><div class="visitor-qr-code" id="visitorQrCanvas"></div><div class="form-actions"><button class="btn-secondary" data-download-visitor-qr>Descargar QR</button><button class="btn-primary" data-share-visitor-qr>Compartir QR</button></div>${management}`;
     dialog.dataset.visitId = row.id;
     dialog.showModal();
     const container = $('#visitorQrCanvas');
@@ -268,6 +286,30 @@
       return;
     }
     new window.QRCode(container, { text: row.codigo_qr_token, width: 280, height: 280, colorDark: '#173b32', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.M });
+  }
+
+  const localDateTime = value => {
+    const date = new Date(value || Date.now());
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0, 16);
+  };
+
+  async function manageRecurringAuthorization(action) {
+    const id = $('#visitorQrDialog')?.dataset.visitId;
+    if (!id) return;
+    let expires = null;
+    if (action === 'Extender') {
+      const value = $('#visitorExpiryUpdate')?.value;
+      if (!value || new Date(value) <= new Date()) { notify('Elige una fecha futura para extender la vigencia.'); return; }
+      expires = new Date(value).toISOString();
+      const row = state.rows.find(item => item.id === id);
+      if (row?.vence_qr_en && new Date(expires) <= new Date(row.vence_qr_en)) { notify('La nueva fecha debe ser posterior a la vigencia actual.'); return; }
+    } else if (!confirm('¿Revocar esta autorización recurrente? El QR dejará de permitir nuevas entradas.')) return;
+    const { error } = await db().rpc('app_gestionar_autorizacion_visitante', { p_visita_id: id, p_accion: action, p_nueva_expiracion: expires });
+    if (error) { notify(`No se pudo actualizar la autorización: ${error.message}`); return; }
+    $('#visitorQrDialog')?.close();
+    state.loaded = false; await load();
+    notify(action === 'Extender' ? 'Vigencia del QR extendida.' : 'Autorización recurrente revocada.');
   }
 
   async function shareQr() {
@@ -307,27 +349,18 @@
 
   async function processAuthorizedVisit(visit) {
     if (!visit) { notify('No se encontró esa autorización. Actualiza la lista.'); return; }
-    if (visit.vence_qr_en && new Date(visit.vence_qr_en) <= new Date()) { notify('Esta autorización venció. Pide al residente que genere una nueva.'); return; }
-    let nextState, update;
-    if (visit.estado === 'Pendiente') { nextState = 'Ingresó'; update = { estado: nextState, fecha_hora_ingreso: new Date().toISOString() }; }
-    else if (visit.estado === 'Ingresó') { nextState = 'Salió'; update = { estado: nextState, fecha_hora_salida: new Date().toISOString() }; }
-    else { notify('Este QR ya registra la salida del visitante.'); return; }
-    const saved = await db().from('registro_visitas').update(update).eq('id', visit.id).eq('estado', visit.estado).select('id,estado,fecha_hora_ingreso,fecha_hora_salida').maybeSingle();
-    if (saved.error) { notify(`No se pudo registrar el movimiento: ${saved.error.message}`); return; }
-    if (!saved.data) { notify('El estado de esta visita cambió. Actualiza la lista y vuelve a consultar.'); return; }
-    state.rows = state.rows.map(row => row.id === visit.id ? { ...row, ...saved.data } : row);
-    renderCurrentPage();
-    notify(nextState === 'Ingresó' ? `Entrada registrada: ${visit.nombre_visitante}. Se avisó al residente.` : `Salida registrada: ${visit.nombre_visitante}.`);
+    if (!visit.codigo_qr_token) { notify('No se encontró el QR de esta autorización.'); return; }
+    await processToken(visit.codigo_qr_token);
   }
 
   async function processToken(rawValue) {
     const token = tokenValue(rawValue);
     if (!token) { notify('Escanea el QR del visitante.'); return; }
-    const result = await db().from('registro_visitas').select('id,inmueble_id,nombre_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente').eq('codigo_qr_token', token).maybeSingle();
-    if (result.error) { notify(`No se pudo consultar el QR: ${result.error.message}`); return; }
-    if (!result.data) { notify('El QR no corresponde a una autorización. Busca al visitante por nombre o cédula en la lista.'); return; }
-    const visit = { ...result.data, inmueble: state.rows.find(row => row.id === result.data.id)?.inmueble || 'tu inmueble' };
-    await processAuthorizedVisit(visit);
+    const result = await db().rpc('app_registrar_movimiento_visitante', { p_codigo_qr_token: token });
+    if (result.error) { notify(result.error.message || 'No se pudo registrar el movimiento.'); return; }
+    const movement = typeof result.data === 'string' ? JSON.parse(result.data) : result.data;
+    state.loaded = false; await load();
+    notify(movement?.accion === 'Entrada' ? `Entrada registrada: ${movement.nombre_visitante}. Se avisó al residente.` : `Salida registrada: ${movement?.nombre_visitante || 'Visitante'}.`);
   }
 
   function renderCurrentPage() {
@@ -406,6 +439,8 @@
     if (event.target.closest('[data-close-visitor-qr]')) $('#visitorQrDialog')?.close();
     if (event.target.closest('[data-download-visitor-qr]')) downloadQr();
     if (event.target.closest('[data-share-visitor-qr]')) shareQr();
+    if (event.target.closest('[data-extend-visitor]')) manageRecurringAuthorization('Extender');
+    if (event.target.closest('[data-revoke-visitor]')) manageRecurringAuthorization('Revocar');
   });
 
   window.portalVisitorsPage = visitorPage;

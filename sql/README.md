@@ -29,6 +29,7 @@ El estado remoto de los scripts no se verifica desde este archivo. La persona in
 23. Ejecuta `19_nombres_novedades_guardia.sql` después de `11_novedades_porteria.sql` y `02_politicas_rls.sql`. Permite que guardas y administración vean el nombre de quien registró cada novedad, sin conceder al guarda acceso directo a todos los perfiles.
 24. `20_accesos_consulta_propietarios.sql` requiere `01`, `02`, `07`, `11` y `19`. Crea permisos individuales para que administración habilite a propietarios seleccionados la consulta de todas las PQRS y novedades, con funciones seguras de solo lectura. No amplía las políticas de lectura de las tablas base. Revisa y ejecuta en el proyecto Supabase de Condominio después de verificar que las migraciones requeridas estén aplicadas.
 25. `21_accesos_imprevistos_taxis_domicilios.sql` requiere `01`, `02` y `08`. Habilita solicitudes de autorización desde portería para visitas imprevistas y domicilios; los taxis se registran con placa y solo requieren aprobación si deben entrar al conjunto. Los residentes autorizan o rechazan desde la app. Entrada/salida queda en bitácora y genera avisos. Revisa y ejecuta en el proyecto Supabase de Condominio antes de probar esta función.
+26. `22_qr_recurrente_historial.sql` requiere `01`, `02` y `08`. Agrega las modalidades de visita única/recurrente, guarda cada entrada/salida, permite extender la vigencia o revocar QR recurrentes y migra los movimientos históricos actuales. Debe ejecutarse en Supabase antes de publicar la nueva versión.
 
 ## Decisiones que deben confirmarse
 
