@@ -4,8 +4,8 @@
     tipos_vehiculo: 'Tipos de vehículo',
     tipos_pqr: 'Tipos de PQR',
   };
-  const tabs = [['catalogos', 'Catálogos'], ['inventario', 'Elementos y zonas comunes'], ['horarios', 'Horarios'], ['vehiculos', 'Vehículos'], ['parqueaderos', 'Parqueaderos'], ['mascotas', 'Mascotas'], ['vacunas', 'Vacunas']];
-  const state = { tab: 'catalogos', busy: false, loaded: false, error: '', data: { tipos_residente: [], tipos_vehiculo: [], tipos_pqr: [] }, inventory: [], schedules: [], scheduleSort: { key: 'hora_inicio', direction: 'asc' }, vehicles: [], parkings: [], pets: [], vaccines: [], users: [], homes: [], residentLinks: [], residentTypes: [], editing: null };
+  const tabs = [['catalogos', 'Catálogos'], ['inventario', 'Elementos y zonas comunes'], ['horarios', 'Horarios'], ['vehiculos', 'Vehículos'], ['parqueaderos', 'Parqueaderos'], ['parqueaderos-visitantes', 'Cupos visitantes'], ['mascotas', 'Mascotas'], ['vacunas', 'Vacunas']];
+  const state = { tab: 'catalogos', busy: false, loaded: false, error: '', data: { tipos_residente: [], tipos_vehiculo: [], tipos_pqr: [] }, inventory: [], schedules: [], scheduleSort: { key: 'hora_inicio', direction: 'asc' }, vehicles: [], parkings: [], visitorParkings: [], visitorParkingAssignments: [], pets: [], vaccines: [], users: [], homes: [], residentLinks: [], residentTypes: [], editing: null };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const client = () => window.portalSupabase;
   const context = () => window.portalAdminContext?.() || { live: false, role: '' };
@@ -60,7 +60,7 @@
     if (state.busy || !context().live || context().role !== 'administrador') return;
     state.busy = true; state.error = '';
     const db = client();
-    const [residents, vehicleTypes, pqrs, inventory, schedules, vehicles, users, homes, parkings, pets, residentLinks, vaccines] = await Promise.all([
+    const [residents, vehicleTypes, pqrs, inventory, schedules, vehicles, users, homes, parkings, pets, residentLinks, vaccines, visitorParkings, visitorParkingAssignments] = await Promise.all([
       db.from('tipos_residente').select('codigo,nombre,activo').order('nombre'),
       db.from('tipos_vehiculo').select('codigo,nombre,activo').order('nombre'),
       db.from('tipos_pqr').select('codigo,nombre,activo').order('nombre'),
@@ -73,9 +73,11 @@
       db.from('mascotas').select('*').order('nombre'),
       db.from('inmueble_usuarios').select('usuario_id,inmueble_id,tipo_residente_codigo'),
       db.from('vacunas_mascotas').select('*').order('fecha_aplicacion', { ascending: false }),
+      db.from('parqueaderos_visitantes').select('*').order('numero'),
+      db.from('asignaciones_parqueaderos_visitantes').select('parqueadero_id,placa_vehiculo,nombre_visitante,inmueble_id,asignado_en,liberado_en,visita_id,acceso_imprevisto_id').order('asignado_en', { ascending: false }),
     ]);
     state.busy = false; state.loaded = true;
-    const errors = [residents, vehicleTypes, pqrs, inventory, schedules, vehicles, users, homes, parkings, pets, residentLinks, vaccines].filter(result => result.error);
+    const errors = [residents, vehicleTypes, pqrs, inventory, schedules, vehicles, users, homes, parkings, pets, residentLinks, vaccines, visitorParkings, visitorParkingAssignments].filter(result => result.error);
     if (errors.length) state.error = `No se pudieron cargar todos los datos: ${errors.map(result => result.error.message).join(' · ')}`;
     state.data.tipos_residente = residents.data || [];
     state.data.tipos_vehiculo = vehicleTypes.data || [];
@@ -88,6 +90,8 @@
     state.parkings = parkings.data || [];
     state.pets = pets.data || [];
     state.vaccines = vaccines.data || [];
+    state.visitorParkings = visitorParkings.data || [];
+    state.visitorParkingAssignments = visitorParkingAssignments.data || [];
     state.residentLinks = residentLinks.data || [];
     state.residentTypes = residents.data || [];
     refresh();
@@ -126,6 +130,13 @@
     } else if (state.tab === 'parqueaderos') {
       const rows = state.parkings.map(item => `<tr><td class="main-cell">${esc(item.numero)}<span class="sub-cell">${esc(item.tipo)}${item.placa ? ` · ${esc(item.placa)}` : ''}</span></td><td>${esc(state.users.find(user => user.id === item.usuario_id)?.nombre_completo || 'Propietario no disponible')}</td><td>${esc(state.homes.find(home => home.id === item.inmueble_id)?.identificador || '—')}</td><td><button class="text-link" data-basic-edit="parqueaderos|${esc(item.id)}">Editar</button><button class="text-link danger-link" data-basic-delete="parqueaderos|${esc(item.id)}">Eliminar</button></td></tr>`).join('');
       content = `<section class="panel"><div class="panel-title"><h3>Parqueaderos por propietario</h3><button class="btn-secondary" data-basic-new="parqueaderos">＋ Agregar parqueadero</button></div>${table(['Número y tipo', 'Propietario', 'Inmueble', 'Acciones'], rows)}</section>`;
+    } else if (state.tab === 'parqueaderos-visitantes') {
+      const rows = state.visitorParkings.map(item => {
+        const assignment = state.visitorParkingAssignments.find(row => row.parqueadero_id === item.id && !row.liberado_en);
+        return `<tr><td class="main-cell">${esc(item.numero)}${item.ubicacion ? `<span class="sub-cell">${esc(item.ubicacion)}</span>` : ''}</td><td>${badge(assignment ? 'Ocupado' : item.activo ? 'Disponible' : 'Inactivo')}</td><td>${assignment ? `${esc(assignment.placa_vehiculo)} · ${esc(assignment.nombre_visitante)}<span class="sub-cell">Desde ${esc(new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(assignment.asignado_en)))}</span>` : '—'}</td><td><button class="text-link" data-basic-edit="visitParking|${esc(item.id)}">Editar</button><button class="text-link" data-visitor-parking-toggle="${esc(item.id)}|${!item.activo}">${item.activo ? 'Desactivar' : 'Activar'}</button></td></tr>`;
+      }).join('');
+      const historyRows = state.visitorParkingAssignments.map(item => `<tr><td>${esc(state.visitorParkings.find(spot => spot.id === item.parqueadero_id)?.numero || 'Cupo eliminado')}</td><td class="main-cell">${esc(item.placa_vehiculo)}<span class="sub-cell">${esc(item.nombre_visitante)}</span></td><td>${esc(state.homes.find(home => home.id === item.inmueble_id)?.identificador || '—')}</td><td>${esc(new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.asignado_en)))}</td><td>${item.liberado_en ? esc(new Intl.DateTimeFormat('es-CO', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.liberado_en))) : 'Aún ocupado'}</td></tr>`).join('');
+      content = `<section class="panel"><div class="panel-title"><div><h3>Espacios comunes para visitantes</h3><p class="muted">El espacio se ocupa al registrar la entrada y se libera al registrar la salida.</p></div><button class="btn-secondary" data-basic-new="visitParking">＋ Agregar cupo</button></div>${table(['Número y ubicación', 'Estado', 'Vehículo asignado', 'Acciones'], rows)}</section><section class="panel"><div class="panel-title"><h3>Historial de ocupación</h3></div>${table(['Cupo', 'Vehículo', 'Inmueble', 'Asignado', 'Liberado'], historyRows)}</section>`;
     } else if (state.tab === 'mascotas') {
       const rows = state.pets.map(item => `<tr><td class="main-cell">${esc(item.nombre)}<span class="sub-cell">${esc(item.especie)}${item.raza ? ` · ${esc(item.raza)}` : ''}${item.color ? ` · ${esc(item.color)}` : ''}</span></td><td>${esc(state.users.find(user => user.id === item.usuario_id)?.nombre_completo || 'Propietario no disponible')}</td><td>${esc(state.homes.find(home => home.id === item.inmueble_id)?.identificador || '—')}</td><td><button class="text-link" data-basic-edit="mascotas|${esc(item.id)}">Editar</button><button class="text-link danger-link" data-basic-delete="mascotas|${esc(item.id)}">Eliminar</button></td></tr>`).join('');
       content = `<section class="panel"><div class="panel-title"><h3>Mascotas por propietario</h3><button class="btn-secondary" data-basic-new="mascotas">＋ Agregar mascota</button></div>${table(['Mascota', 'Propietario', 'Inmueble', 'Acciones'], rows)}</section>`;
@@ -174,6 +185,10 @@
       fields = inputField('nombre', 'Nombre', record?.nombre || '')
         + selectField('tipo_item', 'Tipo', [['Elemento', 'Elemento prestable'], ['Sitio', 'Zona común']], record?.tipo_item || 'Elemento')
         + selectField('estado', 'Estado', [['Disponible', 'Disponible'], ['Mantenimiento', 'Mantenimiento'], ['Inactivo', 'Inactivo']], record?.estado || 'Disponible');
+    } else if (kind === 'visitParking') {
+      fields = inputField('numero', 'Número del cupo', record?.numero || '')
+        + inputField('ubicacion', 'Ubicación (opcional)', record?.ubicacion || '', 'text', false)
+        + selectField('activo', 'Estado', [['true', 'Activo'], ['false', 'Inactivo']], String(record?.activo ?? true));
     } else if (kind === 'horarios') {
       const itemOptions = state.inventory.map(item => [item.id, item.nombre]);
       fields = selectField('item_id', 'Elemento o sitio', itemOptions, record?.item_id || itemOptions[0]?.[0])
@@ -271,6 +286,9 @@
     } else if (kind === 'parqueaderos') {
       tableName = 'parqueaderos';
       payload = { usuario_id: values.usuario_id, inmueble_id: values.inmueble_id, numero: values.numero.trim(), tipo: values.tipo, placa: values.placa.trim().toUpperCase() || null, observaciones: values.observaciones.trim() || null };
+    } else if (kind === 'visitParking') {
+      tableName = 'parqueaderos_visitantes';
+      payload = { numero: values.numero.trim(), ubicacion: values.ubicacion.trim() || null, activo: values.activo === 'true' };
     } else if (kind === 'mascotas') {
       tableName = 'mascotas';
       payload = { usuario_id: values.usuario_id, inmueble_id: values.inmueble_id, nombre: values.nombre.trim(), especie: values.especie, raza: values.raza.trim() || null, color: values.color.trim() || null, observaciones: values.observaciones.trim() || null };
@@ -311,14 +329,21 @@
     const create = event.target.closest('[data-basic-new]');
     if (create) { showForm(create.dataset.basicNew); return; }
     const edit = event.target.closest('[data-basic-edit]');
-    if (edit) { const [kind, id] = edit.dataset.basicEdit.split('|'); const rows = catalogTables[kind] ? state.data[kind] : kind === 'inventario' ? state.inventory : kind === 'horarios' ? state.schedules : kind === 'vehiculos' ? state.vehicles : kind === 'parqueaderos' ? state.parkings : kind === 'mascotas' ? state.pets : state.vaccines; const record = rows.find(item => String(catalogTables[kind] ? item.codigo : item.id) === id); if (record) showForm(kind, record); return; }
+    if (edit) { const [kind, id] = edit.dataset.basicEdit.split('|'); const rows = catalogTables[kind] ? state.data[kind] : kind === 'inventario' ? state.inventory : kind === 'horarios' ? state.schedules : kind === 'vehiculos' ? state.vehicles : kind === 'parqueaderos' ? state.parkings : kind === 'visitParking' ? state.visitorParkings : kind === 'mascotas' ? state.pets : state.vaccines; const record = rows.find(item => String(catalogTables[kind] ? item.codigo : item.id) === id); if (record) showForm(kind, record); return; }
     const toggle = event.target.closest('[data-basic-toggle]');
     if (toggle) { const [kind, code] = toggle.dataset.basicToggle.split('|'); const { error } = await client().from(kind).update({ activo: toggle.dataset.active === 'true' }).eq('codigo', code); if (error) notify(`No se pudo actualizar: ${error.message}`); else { state.loaded = false; await load(); } return; }
+    const visitorParkingToggle = event.target.closest('[data-visitor-parking-toggle]');
+    if (visitorParkingToggle) {
+      const [id, active] = visitorParkingToggle.dataset.visitorParkingToggle.split('|');
+      const { error } = await client().from('parqueaderos_visitantes').update({ activo: active === 'true' }).eq('id', id);
+      if (error) notify(`No se pudo actualizar el cupo: ${error.message}`); else { state.loaded = false; await load(); }
+      return;
+    }
     const remove = event.target.closest('[data-basic-delete]');
     if (remove) {
       const [kind, id] = remove.dataset.basicDelete.split('|');
       if (!confirm('¿Eliminar este registro? Si está relacionado con otros datos, Supabase puede impedirlo.')) return;
-      const tableName = catalogTables[kind] ? kind : kind === 'inventario' ? 'inventario_elementos_y_sitios' : kind === 'horarios' ? 'horarios_prestamo' : kind === 'vehiculos' ? 'vehiculos' : kind === 'vacunas' ? 'vacunas_mascotas' : kind;
+      const tableName = catalogTables[kind] ? kind : kind === 'inventario' ? 'inventario_elementos_y_sitios' : kind === 'horarios' ? 'horarios_prestamo' : kind === 'vehiculos' ? 'vehiculos' : kind === 'visitParking' ? 'parqueaderos_visitantes' : kind === 'vacunas' ? 'vacunas_mascotas' : kind;
       const { error } = await client().from(tableName).delete().eq(catalogTables[kind] ? 'codigo' : 'id', id);
       if (error) notify(`No se pudo eliminar: ${error.message}`); else { notify('Registro eliminado.'); state.loaded = false; await load(); }
     }
