@@ -24,3 +24,37 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.consulta-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 1px solid #e9ece9;
+  border-radius: 10px;
+  background: #fff;
+}
+.consulta-filters > input[type="search"] { flex: 1 1 230px; }
+.consulta-filters label { display: flex; align-items: center; gap: 7px; color: #66706d; font-size: 13px; }
+.consulta-filters input, .consulta-filters select, .consulta-search { min-height: 40px; }
+.consulta-records { display: grid; gap: 12px; }
+.consulta-record { margin: 0; }
+.consulta-record .panel-title { align-items: flex-start; }
+.consulta-details { display: flex; flex-wrap: wrap; gap: 8px 20px; color: #66706d; font-size: 13px; }
+.consulta-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.consulta-response { padding: 12px 14px; border-left: 3px solid #2e8066; background: #f4f8f5; border-radius: 4px; }
+.consulta-response p { margin: 6px 0 0; white-space: pre-wrap; }
+.consulta-table-wrap { width: 100%; overflow-x: auto; border: 1px solid #e9ece9; border-radius: 8px; -webkit-overflow-scrolling: touch; }
+.consulta-table-wrap .data-table { min-width: 650px; }
+.consulta-table-wrap input[type="checkbox"] { width: 18px; height: 18px; accent-color: #26745d; }
+.consulta-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0; padding: 12px; border-radius: 8px; background: #f6f8f6; }
+.consulta-bulk label { display: inline-flex; align-items: center; gap: 6px; color: #53605c; font-size: 13px; }
+.consulta-bulk input[type="checkbox"], [data-owner-select], [data-owner-select-all] { width: 17px; height: 17px; accent-color: #26745d; }
+.consulta-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.consulta-empty { text-align: center; padding: 10px; }
+@media (max-width: 600px) {
+  .consulta-filters > input[type="search"], .consulta-filters > select { flex-basis: 100%; width: 100%; }
+  .consulta-details { flex-direction: column; gap: 5px; }
+}

@@ -1,4 +1,4 @@
-const CACHE = 'nexo-palo-alto-v138';
+const CACHE = 'nexo-palo-alto-v140';
 const QR_LIBRARY = 'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js';
 const FILES = [
   './',
@@ -19,6 +19,7 @@ const FILES = [
   './documents.js',
   './visitors.js',
   './correspondence.js',
+  './consultas.js',
   './auth-ui.js',
   './install-app.js',
   './supabase-client.example.js',

@@ -27,6 +27,7 @@ El estado remoto de los scripts no se verifica desde este archivo. La persona in
 21. `17_limpiar_avisos_comunicados.sql` requiere el script 16. Vincula cada aviso con su comunicado, elimina los avisos de publicaciones desactivadas/eliminadas y conserva alertas para publicaciones activas. La persona confirmó que ejecutó el script 16 el 2026-12-10; ejecuta el 17 en el mismo proyecto Supabase de Condominio.
 22. `18_tipos_residente_arrendatario.sql` cambia la etiqueta `Habitante` por `Arrendatario`, conserva el código interno y las relaciones existentes, y amplía el check de `usuarios.tipo_residente` para aceptar ambos valores históricos y el nuevo. Los roles de acceso no cambian y solo `Propietario` habilita voto en asambleas. Ejecútalo en el proyecto Supabase de Condominio para actualizar el catálogo.
 23. Ejecuta `19_nombres_novedades_guardia.sql` después de `11_novedades_porteria.sql` y `02_politicas_rls.sql`. Permite que guardas y administración vean el nombre de quien registró cada novedad, sin conceder al guarda acceso directo a todos los perfiles.
+24. `20_accesos_consulta_propietarios.sql` requiere `01`, `02`, `07`, `11` y `19`. Crea permisos individuales para que administración habilite a propietarios seleccionados la consulta de todas las PQRS y novedades, con funciones seguras de solo lectura. No amplía las políticas de lectura de las tablas base. Revisa y ejecuta en el proyecto Supabase de Condominio después de verificar que las migraciones requeridas estén aplicadas.
 
 ## Decisiones que deben confirmarse
 
