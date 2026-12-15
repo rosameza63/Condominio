@@ -54,7 +54,19 @@
 .consulta-bulk input[type="checkbox"], [data-owner-select], [data-owner-select-all] { width: 17px; height: 17px; accent-color: #26745d; }
 .consulta-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .consulta-empty { text-align: center; padding: 10px; }
+.access-request-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid #edf0ed; }
+.access-request-card h3 { margin: 5px 0; font-size: 16px; }
+.access-request-card p { margin: 4px 0; color: #66706d; }
+.access-request-card small { color: #66706d; }
+.access-request-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.access-checkbox { display: flex; gap: 9px; align-items: center; margin: 10px 0; color: #53605c; }
+.access-checkbox input { width: 18px; height: 18px; accent-color: #26745d; }
+#unplannedAccessDialog { width: min(560px, calc(100vw - 28px)); max-height: 90vh; overflow-y: auto; border: 0; border-radius: 14px; padding: 22px; box-shadow: 0 18px 55px #10231c44; }
+#unplannedAccessDialog::backdrop { background: #14211dcc; }
+#unplannedAccessDialog .field { margin: 12px 0; }
+#unplannedAccessDialog .form-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 @media (max-width: 600px) {
   .consulta-filters > input[type="search"], .consulta-filters > select { flex-basis: 100%; width: 100%; }
   .consulta-details { flex-direction: column; gap: 5px; }
+  .access-request-card { align-items: flex-start; }
 }

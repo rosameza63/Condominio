@@ -1,5 +1,5 @@
 (() => {
-  const state = { rows: [], homes: [], loaded: false, loading: false, channel: null, stream: null, scanTimer: null, error: '' };
+  const state = { rows: [], homes: [], loaded: false, loading: false, channel: null, stream: null, scanTimer: null, error: '', accessRows: [], accessError: '' };
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const context = () => window.portalAdminContext?.() || { live: false, role: '', profile: null };
@@ -71,9 +71,18 @@
     state.homes = homesResult.data || [];
     const homeById = Object.fromEntries(state.homes.map(home => [home.id, home.identificador]));
     state.rows = state.rows.map(row => ({ ...row, inmueble: homeById[row.inmueble_id] || 'Inmueble asociado' }));
+    await loadUnplanned(homeById);
     state.loading = false;
     state.loaded = true;
     refresh();
+  }
+
+  async function loadUnplanned(homeById = Object.fromEntries(state.homes.map(home => [home.id, home.identificador]))) {
+    const result = await db().from('accesos_imprevistos')
+      .select('id,tipo,modo_llegada,inmueble_id,residente_id,residente_nombre,nombre_persona,documento_persona,placa,requiere_ingreso,autorizacion_estado,llegada_en,entrada_en,salida_en,respondido_en')
+      .order('llegada_en', { ascending: false });
+    state.accessError = result.error?.message || '';
+    state.accessRows = (result.data || []).map(row => ({ ...row, inmueble: homeById[row.inmueble_id] || 'Inmueble asociado' }));
   }
 
   async function connect() {
@@ -86,7 +95,91 @@
     await load();
     state.channel = db().channel(`visitas-${context().profile.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'registro_visitas' }, () => { state.loaded = false; load(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'accesos_imprevistos' }, () => { loadUnplanned().then(refresh); })
       .subscribe();
+  }
+
+  function unplannedPanel(role) {
+    const error = state.accessError
+      ? `<p class="auth-error">No se pudieron cargar las llegadas imprevistas: ${esc(state.accessError)}. Verifica que se haya ejecutado SQL21.</p>` : '';
+    if (role === 'residente') {
+      const requests = state.accessRows.map(row => `<article class="access-request-card"><div><span class="eyebrow">${esc(row.tipo)} · ${esc(row.autorizacion_estado)}</span><h3>${esc(row.nombre_persona || row.placa || row.tipo)}</h3><p>${esc(row.inmueble)} · Llegó ${esc(formatDate(row.llegada_en))}</p><p>${esc(row.modo_llegada === 'Vehículo' ? `Vehículo ${row.placa || ''}` : `A pie${row.documento_persona ? ` · Cédula ${row.documento_persona}` : ''}`)}</p>${row.entrada_en ? `<small>Entrada: ${esc(formatDate(row.entrada_en))}</small>` : ''}${row.salida_en ? `<small> · Salida: ${esc(formatDate(row.salida_en))}</small>` : ''}</div>${row.autorizacion_estado === 'Pendiente' ? `<div class="access-request-actions"><button class="btn-primary" data-access-answer="yes" data-access-id="${esc(row.id)}">Autorizar</button><button class="btn-secondary" data-access-answer="no" data-access-id="${esc(row.id)}">No autorizar</button></div>` : ''}</article>`).join('');
+      return `<section class="panel"><div class="panel-title"><h3>Solicitudes de acceso</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${error}${requests || (!error ? '<p class="muted">No hay solicitudes recientes.</p>' : '')}</section>`;
+    }
+    if (role !== 'vigilante') return '';
+    const rows = state.accessRows.map(row => {
+      const person = row.tipo === 'Taxi' ? `Taxi · ${row.placa}` : row.nombre_persona || row.placa || row.tipo;
+      const arrivalLabel = row.tipo === 'Taxi' && !row.requiere_ingreso ? 'Registrar llegada' : 'Registrar entrada';
+      const movement = row.autorizacion_estado !== 'Autorizado' ? '—' : !row.entrada_en
+        ? `<button class="text-link" data-access-move="in" data-access-id="${esc(row.id)}">${arrivalLabel}</button>`
+        : !row.salida_en ? `<button class="text-link" data-access-move="out" data-access-id="${esc(row.id)}">Registrar salida</button>` : 'Completo';
+      return `<tr data-access-row data-access-search="${esc(`${person} ${row.documento_persona || ''} ${row.placa || ''} ${row.inmueble} ${row.residente_nombre}`.toLocaleLowerCase('es-CO'))}" data-access-state="${esc(row.autorizacion_estado)}" data-access-date="${esc(dateKey(row.llegada_en))}"><td>${esc(row.tipo)}</td><td class="main-cell">${esc(person)}<span class="sub-cell">${esc(row.documento_persona ? `Cédula ${row.documento_persona}` : row.modo_llegada)}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.residente_nombre)}</td><td>${esc(formatDate(row.llegada_en))}</td><td><span class="badge ${row.autorizacion_estado === 'Pendiente' ? 'pending' : row.autorizacion_estado === 'Rechazado' ? 'closed' : ''}">${esc(row.autorizacion_estado)}</span></td><td>${movement}</td><td>${row.entrada_en ? esc(formatDate(row.entrada_en)) : '—'}</td><td>${row.salida_en ? esc(formatDate(row.salida_en)) : '—'}</td></tr>`;
+    }).join('');
+    return `<section class="panel"><div class="panel-title"><h3>Llegadas imprevistas, taxis y domicilios</h3><button class="text-link" data-access-new>＋ Registrar llegada</button></div>${error}<div class="access-filters"><input class="inline-search" type="search" data-access-search placeholder="Buscar persona, placa, inmueble…"><select class="inline-search" data-access-state-filter><option value="">Todos los estados</option><option>Pendiente</option><option>Autorizado</option><option>Rechazado</option></select><input class="inline-search" type="date" data-access-date aria-label="Filtrar por fecha de llegada"><button class="text-link" data-visitors-reload>Actualizar</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Tipo</th><th>Persona / vehículo</th><th>Inmueble</th><th>Residente</th><th>Llegada</th><th>Autorización</th><th>Movimiento</th><th>Entrada / llegada</th><th>Salida</th></tr></thead><tbody>${rows || `<tr><td colspan="9" class="empty">No hay llegadas registradas.</td></tr>`}</tbody></table></div></section>`;
+  }
+
+  async function openUnplannedForm() {
+    let dialog = $('#unplannedAccessDialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog'); dialog.id = 'unplannedAccessDialog'; document.body.append(dialog);
+    }
+    const homes = state.homes || [];
+    dialog.innerHTML = `<form id="unplannedAccessForm"><div class="dialog-head"><div><span class="eyebrow">CONTROL DE ACCESO</span><h2>Registrar llegada</h2></div><button class="icon-button" type="button" data-access-close aria-label="Cerrar">×</button></div><p class="muted">La persona espera en portería hasta que el residente autorice el ingreso. Los taxis que no necesiten entrar al conjunto solo quedan en el registro de entrada y salida.</p><div class="field"><label for="accessType">Tipo de llegada</label><select id="accessType" required><option value="Visita">Visita imprevista</option><option value="Taxi">Taxi</option><option value="Domicilio">Domicilio</option></select></div><div class="field"><label for="accessHome">Inmueble</label><select id="accessHome" required><option value="">Selecciona inmueble</option>${homes.map(home => `<option value="${esc(home.id)}">${esc(home.identificador)}</option>`).join('')}</select></div><div class="field"><label for="accessResident">Residente que recibirá la solicitud</label><select id="accessResident" required disabled><option value="">Selecciona primero el inmueble</option></select></div><div class="field" id="accessModeField"><label for="accessMode">Cómo llega</label><select id="accessMode"><option value="A pie">A pie</option><option value="Vehículo">En vehículo</option></select></div><div class="field" id="accessNameField"><label for="accessName">Nombre de la persona</label><input id="accessName" maxlength="120"></div><div class="field" id="accessDocumentField"><label for="accessDocument">Cédula / documento</label><input id="accessDocument" maxlength="40"></div><div class="field" id="accessPlateField"><label for="accessPlate">Placa del vehículo</label><input id="accessPlate" maxlength="15" autocapitalize="characters"></div><label class="access-checkbox" id="accessInsideField"><input id="accessInside" type="checkbox" checked> El taxi necesita ingresar al conjunto</label><p class="auth-error" id="accessFormError" role="alert" hidden></p><div class="form-actions"><button class="btn-secondary" type="button" data-access-close>Cancelar</button><button class="btn-primary" type="submit">Guardar y avisar</button></div></form>`;
+    dialog.showModal();
+    updateAccessFields();
+  }
+
+  function updateAccessFields() {
+    const type = $('#accessType')?.value;
+    const mode = $('#accessMode')?.value;
+    const person = $('#accessNameField'), documentField = $('#accessDocumentField'), plate = $('#accessPlateField'), modeField = $('#accessModeField'), inside = $('#accessInsideField');
+    if (!type || !modeField) return;
+    const modeNeeded = type === 'Domicilio'; modeField.hidden = !modeNeeded;
+    const arrivingOnFoot = modeNeeded && mode === 'A pie';
+    const taxi = type === 'Taxi';
+    person.hidden = taxi || (modeNeeded && mode === 'Vehículo');
+    documentField.hidden = taxi || (modeNeeded && mode === 'Vehículo');
+    plate.hidden = !(taxi || (modeNeeded && mode === 'Vehículo'));
+    inside.hidden = !taxi;
+    $('#accessName').required = type === 'Visita' || arrivingOnFoot;
+    $('#accessDocument').required = type === 'Visita' || arrivingOnFoot;
+    $('#accessPlate').required = taxi || (modeNeeded && mode === 'Vehículo');
+  }
+
+  async function loadResidentsForHome(homeId) {
+    const select = $('#accessResident'); if (!select) return;
+    select.disabled = true; select.innerHTML = '<option value="">Cargando residentes…</option>';
+    const { data, error } = await db().rpc('app_residentes_unidad_guardia', { p_inmueble_id: homeId });
+    if (error) { select.innerHTML = '<option value="">No se pudieron cargar los residentes</option>'; notify(`No se pudieron consultar los residentes: ${error.message}`); return; }
+    select.innerHTML = '<option value="">Selecciona residente</option>' + (data || []).map(row => `<option value="${esc(row.residente_id)}">${esc(row.nombre_completo)}</option>`).join('');
+    select.disabled = !(data || []).length;
+  }
+
+  async function createUnplanned(event) {
+    event.preventDefault();
+    const type = $('#accessType').value, mode = type === 'Taxi' ? 'Vehículo' : type === 'Visita' ? 'A pie' : $('#accessMode').value;
+    const params = {
+      p_tipo: type, p_modo_llegada: mode, p_inmueble_id: $('#accessHome').value, p_residente_id: $('#accessResident').value,
+      p_nombre_persona: $('#accessName').value.trim() || null, p_documento_persona: $('#accessDocument').value.trim() || null,
+      p_placa: $('#accessPlate').value.trim() || null, p_requiere_ingreso: type === 'Taxi' ? $('#accessInside').checked : true,
+    };
+    const { error } = await db().rpc('app_guardia_crear_acceso_imprevisto', params);
+    if (error) { const box = $('#accessFormError'); box.textContent = error.message; box.hidden = false; return; }
+    $('#unplannedAccessDialog').close();
+    await loadUnplanned(); refresh();
+    notify(type === 'Taxi' && !params.p_requiere_ingreso ? 'Taxi registrado. Marca su entrada y salida desde la lista.' : 'Llegada registrada; se avisó al residente para que autorice.');
+  }
+
+  async function answerAccess(id, approved) {
+    const { error } = await db().rpc('app_responder_acceso_imprevisto', { p_acceso_id: id, p_autorizar: approved });
+    if (error) { notify(`No se pudo guardar la respuesta: ${error.message}`); return; }
+    await loadUnplanned(); refresh(); notify(approved ? 'Ingreso autorizado.' : 'Ingreso no autorizado.');
+  }
+
+  async function moveAccess(id, entering) {
+    const { error } = await db().rpc('app_guardia_registrar_movimiento_acceso', { p_acceso_id: id, p_entrada: entering });
+    if (error) { notify(`No se pudo registrar el movimiento: ${error.message}`); return; }
+    await loadUnplanned(); refresh(); notify(entering ? 'Entrada registrada.' : 'Salida registrada.');
   }
 
   function visitorPage() {
@@ -97,13 +190,13 @@
       const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : 'Pendiente de llegada')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${row.codigo_qr_token && row.estado === 'Pendiente' ? `<button class="text-link" data-show-visitor-qr="${esc(row.id)}">Ver / compartir QR</button>` : '—'}</td></tr>`).join('');
       const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="5" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
       const listing = table(['Visitante','Inmueble','Llegada','Estado','QR'], content);
-      return `${window.portalAdminHead('CONTROL DE ACCESO', 'Mis visitantes', 'Autoriza una visita y comparte el QR para el ingreso y la salida.', '<button class="btn-primary" data-action="visitor">＋ Autorizar visitante</button>')}<section class="panel"><div class="panel-title"><h3>Autorizaciones</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}${listing}</section>`;
+      return `${window.portalAdminHead('CONTROL DE ACCESO', 'Mis visitantes', 'Autoriza una visita y comparte el QR para el ingreso y la salida.', '<button class="btn-primary" data-action="visitor">＋ Autorizar visitante</button>')}${unplannedPanel(role)}<section class="panel"><div class="panel-title"><h3>Autorizaciones</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}${listing}</section>`;
     }
     if (role === 'vigilante') {
-      const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : '—')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${row.estado === 'Ingresó' && row.telefono_residente ? `<button class="text-link" data-visitor-whatsapp="${esc(row.id)}">Avisar por WhatsApp</button>` : '—'}</td></tr>`).join('');
-      const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="5" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
-      const listing = table(['Visitante','Inmueble','Ingreso','Estado','Aviso'], content);
-      return `${window.portalAdminHead('CONTROL DE ACCESO', 'Visitantes', 'Escanea el QR al ingresar y al salir. El ingreso avisa al residente dentro de Nexo.', '<button class="btn-primary" data-start-visitor-scan>▦ Escanear QR</button>')}<section class="panel visitor-scan-panel"><div class="panel-title"><h3>Registrar ingreso o salida</h3></div><div class="visitor-scan-tools"><input id="visitorTokenInput" class="inline-search" placeholder="Código del QR" autocomplete="off"><button class="btn-secondary" data-visitor-token-submit>Consultar código</button><button class="text-link" data-start-visitor-scan>Usar cámara</button></div><div class="visitor-scan-camera" id="visitorScanCamera" hidden><video id="visitorQrVideo" playsinline muted></video><p class="muted" id="visitorScanMessage">Enfoca el QR del visitante.</p><button class="text-link" data-stop-visitor-scan>Cancelar cámara</button></div></section><section class="panel"><div class="panel-title"><h3>Visitas autorizadas</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}${listing}</section>`;
+      const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : '—')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${row.estado === 'Pendiente' || row.estado === 'Ingresó' ? `<button class="text-link" data-visitor-move="${esc(row.id)}">Registrar ${row.estado === 'Pendiente' ? 'entrada' : 'salida'}</button>` : '—'}</td><td>${row.estado === 'Ingresó' && row.telefono_residente ? `<button class="text-link" data-visitor-whatsapp="${esc(row.id)}">Avisar por WhatsApp</button>` : '—'}</td></tr>`).join('');
+      const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="6" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
+      const listing = table(['Visitante','Inmueble','Ingreso','Estado','Movimiento','Aviso'], content);
+      return `${window.portalAdminHead('CONTROL DE ACCESO', 'Visitantes', 'Escanea el QR para registrar entrada o salida. Si no se puede leer, busca la autorización por nombre o cédula.', '<button class="btn-primary" data-start-visitor-scan>▦ Escanear QR</button>')}${unplannedPanel(role)}<section class="panel visitor-scan-panel"><div class="panel-title"><h3>Registrar ingreso o salida</h3></div><div class="visitor-scan-tools"><button class="btn-secondary" data-start-visitor-scan>Usar cámara</button></div><div class="visitor-scan-camera" id="visitorScanCamera" hidden><video id="visitorQrVideo" playsinline muted></video><p class="muted" id="visitorScanMessage">Enfoca el QR del visitante.</p><button class="text-link" data-stop-visitor-scan>Cancelar cámara</button></div></section><section class="panel"><div class="panel-title"><h3>Visitas autorizadas</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}<p class="muted">Alternativa si el QR falla: busca al visitante por nombre o cédula y registra su movimiento desde la fila. Solo aparecen autorizaciones registradas.</p>${listing}</section>`;
     }
     const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}</td><td>${esc(row.inmueble)}</td><td>${esc(formatDate(row.fecha_hora_ingreso))}</td><td>${esc(statusLabel(row))}</td></tr>`).join('');
     const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="4" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
@@ -212,15 +305,9 @@
     } catch { return text; }
   }
 
-  async function processToken(rawValue) {
-    const token = tokenValue(rawValue);
-    if (!token) { notify('Escanea el QR o escribe el código.'); return; }
-    const input = $('#visitorTokenInput');
-    const result = await db().from('registro_visitas').select('id,inmueble_id,nombre_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente').eq('codigo_qr_token', token).maybeSingle();
-    if (result.error) { notify(`No se pudo consultar el QR: ${result.error.message}`); return; }
-    if (!result.data) { notify('El código QR no corresponde a una autorización registrada.'); if (input) input.value = ''; return; }
-    const visit = { ...result.data, inmueble: state.rows.find(row => row.id === result.data.id)?.inmueble || 'tu inmueble' };
-    if (visit.vence_qr_en && new Date(visit.vence_qr_en) <= new Date()) { notify('Este QR ya venció. Pide al residente que genere uno nuevo.'); return; }
+  async function processAuthorizedVisit(visit) {
+    if (!visit) { notify('No se encontró esa autorización. Actualiza la lista.'); return; }
+    if (visit.vence_qr_en && new Date(visit.vence_qr_en) <= new Date()) { notify('Esta autorización venció. Pide al residente que genere una nueva.'); return; }
     let nextState, update;
     if (visit.estado === 'Pendiente') { nextState = 'Ingresó'; update = { estado: nextState, fecha_hora_ingreso: new Date().toISOString() }; }
     else if (visit.estado === 'Ingresó') { nextState = 'Salió'; update = { estado: nextState, fecha_hora_salida: new Date().toISOString() }; }
@@ -228,10 +315,19 @@
     const saved = await db().from('registro_visitas').update(update).eq('id', visit.id).eq('estado', visit.estado).select('id,estado,fecha_hora_ingreso,fecha_hora_salida').maybeSingle();
     if (saved.error) { notify(`No se pudo registrar el movimiento: ${saved.error.message}`); return; }
     if (!saved.data) { notify('El estado de esta visita cambió. Actualiza la lista y vuelve a consultar.'); return; }
-    if (input) input.value = '';
     state.rows = state.rows.map(row => row.id === visit.id ? { ...row, ...saved.data } : row);
     renderCurrentPage();
     notify(nextState === 'Ingresó' ? `Entrada registrada: ${visit.nombre_visitante}. Se avisó al residente.` : `Salida registrada: ${visit.nombre_visitante}.`);
+  }
+
+  async function processToken(rawValue) {
+    const token = tokenValue(rawValue);
+    if (!token) { notify('Escanea el QR del visitante.'); return; }
+    const result = await db().from('registro_visitas').select('id,inmueble_id,nombre_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente').eq('codigo_qr_token', token).maybeSingle();
+    if (result.error) { notify(`No se pudo consultar el QR: ${result.error.message}`); return; }
+    if (!result.data) { notify('El QR no corresponde a una autorización. Busca al visitante por nombre o cédula en la lista.'); return; }
+    const visit = { ...result.data, inmueble: state.rows.find(row => row.id === result.data.id)?.inmueble || 'tu inmueble' };
+    await processAuthorizedVisit(visit);
   }
 
   function renderCurrentPage() {
@@ -244,8 +340,7 @@
     const video = $('#visitorQrVideo');
     camera.hidden = false;
     if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-      $('#visitorScanMessage').textContent = 'Este navegador no ofrece lectura QR por cámara. Escribe el token del QR en el campo anterior.';
-      $('#visitorTokenInput')?.focus();
+      $('#visitorScanMessage').textContent = 'No se puede usar la cámara aquí. Busca la autorización por nombre o cédula en la lista.';
       return;
     }
     try {
@@ -263,7 +358,7 @@
       };
       scan();
     } catch (error) {
-      $('#visitorScanMessage').textContent = `No se pudo abrir la cámara (${error.message}). Escribe el token del QR manualmente.`;
+      $('#visitorScanMessage').textContent = `No se pudo abrir la cámara (${error.message}). Busca la autorización por nombre o cédula en la lista.`;
     }
   }
 
@@ -276,8 +371,18 @@
     document.querySelectorAll('[data-show-visitor-qr]').forEach(button => button.onclick = () => showQr(button.dataset.showVisitorQr));
     document.querySelectorAll('[data-start-visitor-scan]').forEach(button => button.onclick = startCamera);
     document.querySelectorAll('[data-stop-visitor-scan]').forEach(button => button.onclick = stopCamera);
-    document.querySelectorAll('[data-visitor-token-submit]').forEach(button => button.onclick = () => processToken($('#visitorTokenInput')?.value));
-    $('#visitorTokenInput')?.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); processToken(event.currentTarget.value); } });
+    document.querySelectorAll('[data-visitor-move]').forEach(button => button.onclick = () => processAuthorizedVisit(state.rows.find(row => row.id === button.dataset.visitorMove)));
+    document.querySelectorAll('[data-access-new]').forEach(button => button.onclick = openUnplannedForm);
+    document.querySelectorAll('[data-access-answer]').forEach(button => button.onclick = () => answerAccess(button.dataset.accessId, button.dataset.accessAnswer === 'yes'));
+    document.querySelectorAll('[data-access-move]').forEach(button => button.onclick = () => moveAccess(button.dataset.accessId, button.dataset.accessMove === 'in'));
+    $('[data-access-search]')?.addEventListener('input', applyAccessFilters);
+    $('[data-access-state-filter]')?.addEventListener('change', applyAccessFilters);
+    $('[data-access-date]')?.addEventListener('change', applyAccessFilters);
+    $('#accessHome')?.addEventListener('change', event => loadResidentsForHome(event.target.value));
+    $('#accessType')?.addEventListener('change', updateAccessFields);
+    $('#accessMode')?.addEventListener('change', updateAccessFields);
+    $('#unplannedAccessForm')?.addEventListener('submit', createUnplanned);
+    document.querySelectorAll('[data-access-close]').forEach(button => button.onclick = () => $('#unplannedAccessDialog')?.close());
     document.querySelectorAll('[data-visitor-whatsapp]').forEach(button => button.onclick = () => {
       const visit = state.rows.find(row => row.id === button.dataset.visitorWhatsapp);
       let phone = String(visit?.telefono_residente || '').replace(/\D/g, '');
@@ -285,6 +390,15 @@
       if (phone.length === 10) phone = `57${phone}`;
       const message = `Hola, te informamos que ${visit.nombre_visitante} llegó a portería para visitar ${visit.inmueble}.`;
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+    });
+  }
+
+  function applyAccessFilters() {
+    const search = $('[data-access-search]')?.value.trim().toLocaleLowerCase('es-CO') || '';
+    const status = $('[data-access-state-filter]')?.value || '';
+    const date = $('[data-access-date]')?.value || '';
+    document.querySelectorAll('[data-access-row]').forEach(row => {
+      row.hidden = !(row.dataset.accessSearch.includes(search) && (!status || row.dataset.accessState === status) && (!date || row.dataset.accessDate === date));
     });
   }
 
