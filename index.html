@@ -88,10 +88,10 @@
   <script src="incidents.js?v=3"></script>
   <script src="documents.js?v=2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer crossorigin="anonymous"></script>
-  <script src="visitors.js?v=10"></script>
-  <script src="correspondence.js?v=2"></script>
+  <script src="visitors.js?v=11"></script>
+  <script src="correspondence.js?v=3"></script>
   <script src="consultas.js?v=2"></script>
-  <script src="app.js?v=88"></script>
+  <script src="app.js?v=89"></script>
   <script type="module">
     const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
     const demoMode = isLocal && new URLSearchParams(location.search).get('demo') === '1';
@@ -104,6 +104,6 @@
     }
   </script>
   <script type="module" src="./install-app.js?v=1"></script>
-  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=123', { updateViaCache: 'none' }).then(registration => registration.update()).catch(error => console.info('La PWA conservará el acceso web si no pudo actualizarse.', error)));</script>
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=124', { updateViaCache: 'none' }).then(registration => registration.update()).catch(error => console.info('La PWA conservará el acceso web si no pudo actualizarse.', error)));</script>
 </body>
 </html>

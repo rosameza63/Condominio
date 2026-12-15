@@ -1,5 +1,5 @@
 (() => {
-  const state = { rows: [], homes: [], loaded: false, loading: false, channel: null, stream: null, scanTimer: null, error: '', accessRows: [], accessError: '', movements: [], movementsError: '', visitorParkings: [], parkingAssignments: [], parkingError: '' };
+  const state = { rows: [], homes: [], loaded: false, loading: false, channel: null, stream: null, scanTimer: null, error: '', officeMissing: false, accessRows: [], accessError: '', movements: [], movementsError: '', visitorParkings: [], parkingAssignments: [], parkingError: '' };
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const context = () => window.portalAdminContext?.() || { live: false, role: '', profile: null };
@@ -7,6 +7,7 @@
   const notify = message => window.portalAdminNotify?.(message);
   const refresh = () => window.portalAdminRender?.();
   const formatDate = value => value ? new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
+  const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('es-CO');
   const statusLabel = row => row.revocada_en ? (row.estado === 'Ingresó' ? 'Revocada · aún dentro' : 'Revocada') : row.estado !== 'Ingresó' && row.vence_qr_en && new Date(row.vence_qr_en) <= new Date() ? 'Vencida' : row.tipo_autorizacion === 'Recurrente' && row.estado === 'Salió' ? 'Activa · fuera' : row.estado === 'Pendiente' ? 'Esperado' : row.estado;
   const canShowQr = row => !!row.codigo_qr_token && !row.revocada_en && (row.estado === 'Pendiente' || row.tipo_autorizacion === 'Recurrente') && (!row.vence_qr_en || new Date(row.vence_qr_en) > new Date());
   const historyFor = id => state.movements.filter(item => item.visita_id === id);
@@ -48,9 +49,20 @@
     if (!context().live || state.loading) return;
     state.loading = true;
     state.error = '';
-    const result = await db().from('registro_visitas')
+    let query = db().from('registro_visitas')
       .select('id,inmueble_id,nombre_visitante,cedula_visitante,codigo_qr_token,estado,fecha_hora_ingreso,fecha_hora_salida,autorizado_por,vence_qr_en,telefono_residente,tipo_autorizacion,revocada_en,placa_vehiculo')
       .order('fecha_hora_ingreso', { ascending: false });
+    let officeHome = null;
+    if (context().role === 'administrador') {
+      const homes = await db().from('inmuebles').select('id,identificador').order('identificador');
+      officeHome = (homes.data || []).find(home => normalize(home.identificador) === 'administracion') || null;
+      state.officeMissing = !officeHome;
+      state.homes = officeHome ? [officeHome] : [];
+      if (officeHome) query = query.eq('inmueble_id', officeHome.id).eq('autorizado_por', context().profile.id);
+      else query = null;
+      if (homes.error) state.error = homes.error.message;
+    }
+    const result = query ? await query : { data: [], error: null };
     if (result.error) {
       state.error = result.error.message;
       state.rows = [];
@@ -66,7 +78,9 @@
       for (const link of links.data || []) if (!homeIds.includes(link.inmueble_id)) homeIds.push(link.inmueble_id);
       if (context().profile.inmueble_id && !homeIds.includes(context().profile.inmueble_id)) homeIds.push(context().profile.inmueble_id);
     }
-    const homesResult = context().role === 'vigilante'
+    const homesResult = context().role === 'administrador'
+      ? { data: state.homes, error: null }
+      : context().role === 'vigilante'
       ? await db().rpc('app_unidades_para_guardia')
       : homeIds.length
         ? await db().from('inmuebles').select('id,identificador').in('id', homeIds)
@@ -101,6 +115,7 @@
       .order('llegada_en', { ascending: false });
     state.accessError = result.error?.message || '';
     state.accessRows = (result.data || []).map(row => ({ ...row, inmueble: homeById[row.inmueble_id] || 'Inmueble asociado' }));
+    if (context().role === 'administrador') state.accessRows = state.accessRows.filter(row => row.residente_id === context().profile.id);
   }
 
   async function connect() {
@@ -122,9 +137,9 @@
   function unplannedPanel(role) {
     const error = state.accessError
       ? `<p class="auth-error">No se pudieron cargar las llegadas imprevistas: ${esc(state.accessError)}. Verifica que se haya ejecutado SQL21.</p>` : '';
-    if (role === 'residente') {
+    if (role === 'residente' || role === 'administrador') {
       const requests = state.accessRows.map(row => `<article class="access-request-card"><div><span class="eyebrow">${esc(row.tipo)} · ${esc(row.autorizacion_estado)}</span><h3>${esc(row.nombre_persona || row.placa || row.tipo)}</h3><p>${esc(row.inmueble)} · Llegó ${esc(formatDate(row.llegada_en))}</p><p>${esc(row.modo_llegada === 'Vehículo' ? `Vehículo ${row.placa || ''}` : `A pie${row.documento_persona ? ` · Cédula ${row.documento_persona}` : ''}`)}</p>${row.entrada_en ? `<small>Entrada: ${esc(formatDate(row.entrada_en))}</small>` : ''}${row.salida_en ? `<small> · Salida: ${esc(formatDate(row.salida_en))}</small>` : ''}</div>${row.autorizacion_estado === 'Pendiente' ? `<div class="access-request-actions"><button class="btn-primary" data-access-answer="yes" data-access-id="${esc(row.id)}">Autorizar</button><button class="btn-secondary" data-access-answer="no" data-access-id="${esc(row.id)}">No autorizar</button></div>` : ''}</article>`).join('');
-      return `<section class="panel"><div class="panel-title"><h3>Solicitudes de acceso</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${error}${requests || (!error ? '<p class="muted">No hay solicitudes recientes.</p>' : '')}</section>`;
+      return `<section class="panel"><div class="panel-title"><h3>${role === 'administrador' ? 'Solicitudes para la oficina' : 'Solicitudes de acceso'}</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${error}${requests || (!error ? '<p class="muted">No hay solicitudes recientes.</p>' : '')}</section>`;
     }
     if (role !== 'vigilante') return '';
     const rows = state.accessRows.map(row => {
@@ -213,11 +228,14 @@
     const role = context().role;
     if (state.loading) return '<section class="panel">Cargando visitantes…</section>';
     if (state.error) return `<section class="panel"><p class="auth-error">No se pudieron cargar los visitantes: ${esc(state.error)}</p><button class="text-link" data-visitors-reload>Intentar de nuevo</button></section>`;
-    if (role === 'residente') {
+    if (role === 'residente' || role === 'administrador') {
       const rows = state.rows.map(row => `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')} · ${row.tipo_autorizacion === 'Recurrente' ? 'Recurrente' : 'Única'}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : 'Pendiente de llegada')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${canShowQr(row) ? `<button class="text-link" data-show-visitor-qr="${esc(row.id)}">${row.tipo_autorizacion === 'Recurrente' ? 'Ver / gestionar QR' : 'Ver / compartir QR'}</button>` : '—'}</td><td>${historyCell(row)}</td></tr>`).join('');
       const content = rows ? rows + '<tr data-visitor-no-results hidden><td colspan="6" class="empty">No se encontraron visitantes con esos filtros.</td></tr>' : rows;
       const listing = table(['Visitante','Inmueble','Último movimiento','Estado','QR / gestión','Historial'], content);
-      return `${window.portalAdminHead('CONTROL DE ACCESO', 'Mis visitantes', 'Autoriza una visita y comparte el QR para el ingreso y la salida.', '<button class="btn-primary" data-action="visitor">＋ Autorizar visitante</button>')}${unplannedPanel(role)}<section class="panel"><div class="panel-title"><h3>Autorizaciones</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}${listing}</section>`;
+      if (role === 'administrador' && state.officeMissing) return `${window.portalAdminHead('CONTROL DE ACCESO', 'Visitantes de Administración', 'Registra y autoriza las visitas que llegan a la oficina.', '')}<section class="panel"><p class="muted">Primero crea el inmueble <b>Administración</b> desde Inmuebles. Se usará como destino de las visitas y solicitudes dirigidas a la oficina.</p><button class="btn-primary" data-go="inmuebles">Crear inmueble Administración</button></section>`;
+      const title = role === 'administrador' ? 'Visitantes de Administración' : 'Mis visitantes';
+      const description = role === 'administrador' ? 'Autoriza visitantes, taxis, domicilios y trabajadores para la oficina. El administrador conserva sus demás funciones.' : 'Autoriza una visita y comparte el QR para el ingreso y la salida.';
+      return `${window.portalAdminHead('CONTROL DE ACCESO', title, description, '<button class="btn-primary" data-action="visitor">＋ Autorizar visitante</button>')}${unplannedPanel(role)}<section class="panel"><div class="panel-title"><h3>Autorizaciones</h3><button class="text-link" data-visitors-reload>Actualizar</button></div>${filterControls()}${listing}</section>`;
     }
     if (role === 'vigilante') {
       const rows = state.rows.map(row => { const canEnter = !row.revocada_en && (!row.vence_qr_en || new Date(row.vence_qr_en) > new Date()) && (row.estado === 'Pendiente' || (row.tipo_autorizacion === 'Recurrente' && row.estado === 'Salió')); const action = row.estado === 'Ingresó' ? `<button class="text-link" data-visitor-move="${esc(row.id)}">Registrar salida</button>` : canEnter ? `<button class="text-link" data-visitor-move="${esc(row.id)}">Registrar entrada</button>` : '—'; return `<tr ${withFilterData(row)}><td class="main-cell">${esc(row.nombre_visitante)}<span class="sub-cell">Cédula: ${esc(row.cedula_visitante || '—')} · ${row.tipo_autorizacion === 'Recurrente' ? 'Recurrente' : 'Única'}</span></td><td>${esc(row.inmueble)}</td><td>${esc(row.fecha_hora_ingreso ? formatDate(row.fecha_hora_ingreso) : '—')}</td><td><span class="badge ${row.estado === 'Pendiente' ? 'pending' : row.estado === 'Salió' ? 'closed' : ''}">${esc(statusLabel(row))}</span></td><td>${action}</td><td>${historyCell(row)}</td><td>${row.estado === 'Ingresó' && row.telefono_residente ? `<button class="text-link" data-visitor-whatsapp="${esc(row.id)}">Avisar por WhatsApp</button>` : '—'}</td></tr>`; }).join('');

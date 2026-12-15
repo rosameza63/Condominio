@@ -1,5 +1,5 @@
 (() => {
-  const state = { rows: [], categories: [], homes: [], residents: [], loaded: false, loading: false, error: '', channel: null, search: '', status: 'Todos', home: 'Todos', type: 'Todos', from: '', to: '', newOpen: false };
+  const state = { rows: [], categories: [], homes: [], residents: [], loaded: false, loading: false, error: '', officeMissing: false, officeId: '', channel: null, search: '', status: 'Todos', home: 'Todos', type: 'Todos', from: '', to: '', newOpen: false };
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const ctx = () => window.portalAdminContext?.() || { live: false, role: '', profile: null };
@@ -18,13 +18,21 @@
     if (!ctx().live || state.loading || (state.loaded && !force)) return;
     state.loading = true; state.error = '';
     const client = db();
-    const [rowsResult, categoriesResult] = await Promise.all([
+    const [rowsResult, categoriesResult, officeResult] = await Promise.all([
       client.from('correspondencia_porteria').select('*').order('recibido_en', { ascending: false }),
-      client.from('correspondencia_porteria_tipos').select('id,nombre,activo').order('nombre')
+      client.from('correspondencia_porteria_tipos').select('id,nombre,activo').order('nombre'),
+      ctx().role === 'administrador' ? client.from('inmuebles').select('id,identificador') : Promise.resolve({ data: [], error: null })
     ]);
     state.loading = false; state.loaded = true;
     if (rowsResult.error) { state.error = rowsResult.error.message; state.rows = []; }
     else state.rows = rowsResult.data || [];
+    if (ctx().role === 'administrador') {
+      const office = (officeResult.data || []).find(home => normalize(home.identificador) === 'administracion');
+      state.officeId = office?.id || '';
+      state.officeMissing = !office;
+      state.rows = state.rows.filter(row => row.residente_id === ctx().profile.id && row.inmueble_id === state.officeId);
+      if (officeResult.error && !state.error) state.error = officeResult.error.message;
+    }
     if (categoriesResult.error && !state.error) state.error = categoriesResult.error.message;
     else state.categories = (categoriesResult.data || []).filter(item => ctx().role === 'administrador' || item.activo);
     if (ctx().role === 'vigilante') {
@@ -53,7 +61,7 @@
   }
 
   function intakeForm() {
-    return `<form class="panel corr-intake" data-corr-intake><div class="panel-title"><h3>Registrar correspondencia</h3><button class="text-link" type="button" data-corr-cancel>Cancelar</button></div><p class="auth-error" data-corr-error hidden role="alert"></p><div class="corr-form-grid"><label class="field"><span>Tipo de correspondencia</span><select name="tipo_id" required><option value="">Selecciona el tipo</option>${state.categories.filter(item => item.activo).map(item => `<option value="${esc(item.id)}">${esc(item.nombre)}</option>`).join('')}</select></label><label class="field"><span>Inmueble de destino</span><select name="inmueble_id" data-corr-inmueble required><option value="">Selecciona el inmueble</option>${state.homes.map(home => `<option value="${esc(home.id)}">${esc(home.identificador)}</option>`).join('')}</select></label><label class="field"><span>Residente</span><select name="residente_id" data-corr-residente required disabled><option value="">Primero selecciona el inmueble</option></select></label><label class="field"><span>Remitente / transportadora</span><input name="remitente" maxlength="160" placeholder="Ej. Servientrega, empresa de servicios" required></label><label class="field"><span>Guía o referencia (opcional)</span><input name="referencia" maxlength="120" placeholder="Número de guía o referencia"></label><label class="field corr-detail"><span>Detalle (opcional)</span><textarea name="detalle" maxlength="500" placeholder="Descripción breve del paquete, recibo o documento"></textarea></label></div><div class="form-actions"><button class="btn-primary" type="submit">Guardar y avisar al residente</button></div></form>`;
+    return `<form class="panel corr-intake" data-corr-intake><div class="panel-title"><h3>Registrar correspondencia</h3><button class="text-link" type="button" data-corr-cancel>Cancelar</button></div><p class="auth-error" data-corr-error hidden role="alert"></p><div class="corr-form-grid"><label class="field"><span>Tipo de correspondencia</span><select name="tipo_id" required><option value="">Selecciona el tipo</option>${state.categories.filter(item => item.activo).map(item => `<option value="${esc(item.id)}">${esc(item.nombre)}</option>`).join('')}</select></label><label class="field"><span>Inmueble de destino</span><select name="inmueble_id" data-corr-inmueble required><option value="">Selecciona el inmueble</option>${state.homes.map(home => `<option value="${esc(home.id)}">${esc(home.identificador)}</option>`).join('')}</select></label><label class="field"><span>Persona que recibe</span><select name="residente_id" data-corr-residente required disabled><option value="">Primero selecciona el inmueble</option></select></label><label class="field"><span>Remitente / transportadora</span><input name="remitente" maxlength="160" placeholder="Ej. Servientrega, empresa de servicios" required></label><label class="field"><span>Guía o referencia (opcional)</span><input name="referencia" maxlength="120" placeholder="Número de guía o referencia"></label><label class="field corr-detail"><span>Detalle (opcional)</span><textarea name="detalle" maxlength="500" placeholder="Descripción breve del paquete, recibo o documento"></textarea></label></div><div class="form-actions"><button class="btn-primary" type="submit">Guardar y avisar a la persona</button></div></form>`;
   }
 
   function history() {
@@ -82,12 +90,13 @@
   function page() {
     if (!ctx().live) return `${window.portalAdminHead('PORTERÍA Y COMUNIDAD', 'Correspondencia', 'Registro de paquetes, recibos de servicios públicos, papelería y otros documentos.')}<section class="panel"><p class="muted">Inicia sesión con una cuenta real para consultar o registrar correspondencia. Esta opción requiere la migración de Supabase 14.</p></section>`;
     const role = ctx().role, guard = role === 'vigilante', admin = role === 'administrador';
-    const title = guard ? 'Correspondencia recibida' : admin ? 'Correspondencia' : 'Mi correspondencia';
-    const desc = guard ? 'Registra lo que llega a portería y consulta el historial por residente, inmueble, tipo o fecha.' : admin ? 'Consulta el historial y configura los tipos que registra portería.' : 'Consulta los paquetes, recibos y documentos que portería ha recibido para ti.';
+    const title = guard ? 'Correspondencia recibida' : admin ? 'Correspondencia de Administración' : 'Mi correspondencia';
+    const desc = guard ? 'Registra lo que llega a portería y consulta el historial por residente, inmueble, tipo o fecha.' : admin ? 'Consulta la correspondencia que portería recibe para la oficina y configura los tipos.' : 'Consulta los paquetes, recibos y documentos que portería ha recibido para ti.';
     const actions = guard ? '<button class="btn-primary" data-corr-new>＋ Registrar paquete o documento</button>' : '<button class="btn-secondary" data-corr-reload>Actualizar</button>';
     if (state.loading) return `${window.portalAdminHead('PORTERÍA Y COMUNIDAD', title, desc, actions)}<section class="panel"><p class="muted">Cargando historial…</p></section>`;
     const err = state.error ? `<p class="auth-error">No se pudo cargar la correspondencia: ${esc(state.error)}. Confirma que se haya ejecutado <code>sql/14_correspondencia_porteria.sql</code>.</p>` : '';
-    return `${window.portalAdminHead('PORTERÍA Y COMUNIDAD', title, desc, actions)}${err}${guard && state.newOpen ? intakeForm() : ''}${history()}${typesAdmin()}`;
+    const officeHint = admin && state.officeMissing ? '<section class="panel"><p class="muted">Para recibir correspondencia, primero crea el inmueble <b>Administración</b> desde Inmuebles.</p><button class="btn-secondary" data-go="inmuebles">Ir a Inmuebles</button></section>' : '';
+    return `${window.portalAdminHead('PORTERÍA Y COMUNIDAD', title, desc, actions)}${err}${officeHint}${guard && state.newOpen ? intakeForm() : ''}${history()}${typesAdmin()}`;
   }
 
   function bind() {
@@ -117,7 +126,7 @@
       const { error } = await db().rpc('app_registrar_correspondencia', payload);
       submit.disabled = false;
       if (error) { showIntakeError(error.message); return; }
-      state.newOpen = false; state.loaded = false; await load(true); notify('Correspondencia registrada y aviso enviado al residente.');
+      state.newOpen = false; state.loaded = false; await load(true); notify('Correspondencia registrada y aviso enviado a la persona.');
     });
     document.querySelectorAll('[data-corr-deliver]').forEach(button => button.onclick = async () => {
       if (!confirm('¿Confirmas que el residente recibió esta correspondencia?')) return;
