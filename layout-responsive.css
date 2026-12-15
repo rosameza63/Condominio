@@ -1,0 +1,26 @@
+/* Prevent intrinsic table widths from expanding the dashboard grid. */
+.lower-grid {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+.lower-grid > .panel,
+.lower-grid .table-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lower-grid .table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border: 1px solid #e9ece9;
+  border-radius: 8px;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 760px) {
+  .lower-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
