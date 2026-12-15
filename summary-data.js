@@ -48,6 +48,7 @@
           id: row.id,
           reference: window.portalAlertReference?.(row.fecha_hora) || '',
           type: row.tipo_alerta === 'General' ? 'General Portería' : row.tipo_alerta,
+          category: window.portalPanicCategory?.(row.detalle_alerta) || '',
           name: alertNameById[row.id] || (isReference(row.nombre_activador) ? 'Residente' : row.nombre_activador) || 'Usuario',
           unit: row.inmueble_activador || 'Condominio Palo Alto',
           date: formatNoticeDate(row.fecha_hora),
