@@ -102,6 +102,6 @@
     }
   </script>
   <script type="module" src="./install-app.js?v=1"></script>
-  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=118'));</script>
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js?v=119', { updateViaCache: 'none' }).then(registration => registration.update()).catch(error => console.info('La PWA conservará el acceso web si no pudo actualizarse.', error)));</script>
 </body>
 </html>
